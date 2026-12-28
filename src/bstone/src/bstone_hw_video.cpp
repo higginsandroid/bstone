@@ -989,6 +989,7 @@ private:
 	void build_view_matrix() noexcept;
 	void set_lamps();
 #ifdef _WIN32
+	void add_all_walls_and_doors();
 	void build_d3d9_view_matrix() noexcept;
 #endif
 	void build_projection_matrix() noexcept;
@@ -6488,7 +6489,7 @@ void HwVideo::set_lamps()
 			continue;
 		}
 
-		// Only what is drawn can cast a shadow, so skip the lamps behind closed doors.
+		// Skip the lamps behind closed doors, because their light stays there.
 		const auto area = GetAreaNumber(lamp->tilex, lamp->tiley);
 
 		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
@@ -6505,6 +6506,36 @@ void HwVideo::set_lamps()
 	renderer_->set_lamps(Span<const R3rVec3>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }
 
+#ifdef _WIN32
+void HwVideo::add_all_walls_and_doors()
+{
+	// RTX Remix needs what is out of view too, for shadows and reflections.
+	// Always adding everything in the same order also keeps the index buffers the same between frames.
+	walls_to_render_.clear();
+	pushwalls_to_render_.clear();
+	doors_to_render_.clear();
+
+	for (const auto& item : xy_wall_map_)
+	{
+		walls_to_render_.insert(item.first);
+	}
+
+	for (const auto& item : xy_pushwall_map_)
+	{
+		pushwalls_to_render_.insert(item.first);
+	}
+
+	for (const auto& item : xy_door_map_)
+	{
+		// The game does not draw blown up doors.
+		if (doorobjlist[item.second.bs_door_index].action != dr_jammed)
+		{
+			doors_to_render_.insert(item.first);
+		}
+	}
+}
+#endif
+
 void HwVideo::present_3d()
 try {
 	auto& command_buffer = r3_command_buffer_;
@@ -6519,6 +6550,12 @@ try {
 	const auto is_shading = (!gp_no_shading());
 
 	set_lamps();
+#ifdef _WIN32
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		add_all_walls_and_doors();
+	}
+#endif
 	update_3d_fade();
 
 	command_buffer->enable(true);

@@ -88,9 +88,13 @@ void AsmRefresh()
 	vid_hw_clear_pushwall_render_list();
 	vid_hw_clear_door_render_list();
 
+	// Rays decide what gets drawn, so spread them to cover the sub-degree part of the view angle
+	// and the wider corners of a tilted view (checked for 5:4 to 32:9 up to 45 degrees of pitch).
+	const auto fan_scale = vid_is_hw() ? 1.03 + (std::abs(player_pitch) / 60.0) : 1.0;
+
 	for (pixx = 0; pixx < viewwidth; ++pixx)
 	{
-		auto angle = midangle + pixelangle[pixx];
+		auto angle = midangle + static_cast<int>(pixelangle[pixx] * fan_scale);
 
 		while (angle < 0)
 		{

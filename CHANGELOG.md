@@ -4,8 +4,13 @@
 
 ## [Unreleased]
 ### Added
+- Vertical mouse look (hardware renderers only).
 - [WINDOWS] Direct3D 9 renderer that uses only the fixed-function pipeline.
 - [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
+
+### Fixed
+- View snapping to whole degrees when turning (hardware renderers only).
+- View jumping after a dialog closes if the mouse was moved while it was open.
 
 
 ## [1.3.4] - 2026-05-27

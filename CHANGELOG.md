@@ -2,6 +2,15 @@
 # Changelog
 
 
+## [Unreleased]
+### Added
+- Vertical mouse look (hardware renderers only).
+
+### Fixed
+- View snapping to whole degrees when turning (hardware renderers only).
+- View jumping after a dialog closes if the mouse was moved while it was open.
+
+
 ## [1.3.4] - 2026-05-27
 ### Fixed
 - [#550] Nuked OPL3 audio decoding

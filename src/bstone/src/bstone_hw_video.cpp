@@ -2608,7 +2608,7 @@ try {
 
 void HwVideo::update_player_direction() noexcept
 {
-	player_angle_rad_ = math::deg_to_rad(player->angle);
+	player_angle_rad_ = math::deg_to_rad(player->angle - (static_cast<double>(anglefrac) / ANGLESCALE));
 	view_direction_ = cgm::Vec2D{std::cos(player_angle_rad_), -std::sin(player_angle_rad_)};
 	bs_view_direction_ = view_direction_;
 }
@@ -4251,6 +4251,10 @@ void HwVideo::build_view_matrix() noexcept
 	}
 
 	auto view_matrix = cgm::Mat4D::get_identity();
+	// The projection stretches the height, so pitch has to be applied in the stretched space.
+	view_matrix = cgm::scale(view_matrix, cgm::Vec3D{1.0, 1.0, 1.0 / height_compensation_factor});
+	view_matrix = cgm::rotate(view_matrix, math::deg_to_rad(player_pitch), cgm::Vec3D{0.0, 1.0, 0.0});
+	view_matrix = cgm::scale(view_matrix, cgm::Vec3D{1.0, 1.0, height_compensation_factor});
 	view_matrix = cgm::rotate(view_matrix, player_angle_rad_, cgm::Vec3D{0.0, 0.0, 1.0});
 	view_matrix = cgm::translate(view_matrix, -view_position_);
 	r3_matrix_view_ = view_matrix;

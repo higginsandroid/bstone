@@ -218,6 +218,7 @@ constexpr auto MINACTORDIST = bstone::math::fixed_to_floating(0x10000); // minim
 #define UNSIGNEDSHIFT (8)
 
 #define ANGLES (360) // must be divisable by 4
+#define ANGLESCALE (20) // "anglefrac" units per degree
 #define ANGLEQUAD (ANGLES / 4)
 #define FINEANGLES (3600)
 
@@ -3366,6 +3367,7 @@ extern char LocationText[MAX_LOCATION_DESC_LEN];
 // search / move info
 //
 extern int anglefrac;
+extern double player_pitch; // Degrees, positive is up. View only: aiming stays horizontal.
 
 extern std::uint16_t LastMsgPri;
 extern std::int16_t MsgTicsRemain;

@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "id_vl.h"
 #include "3d_menu.h"
 #include "gfxv.h"
+#include "bstone_algorithm.h"
 #include "bstone_scope_exit.h"
 
 
@@ -515,34 +516,23 @@ void PollMouseMove()
 	in_get_mouse_deltas(mousexmove, mouseymove);
 	in_clear_mouse_deltas();
 
-	auto is_running = in_is_binding_pressed(e_bi_run);
-
-	if (gp_is_always_run())
-	{
-		is_running = !is_running;
-	}
-
 	const auto move_scale = 1.0 + (in_get_mouse_sensitivity() / 6.0);
 
 	auto delta_x = static_cast<double>(mousexmove);
 	auto delta_y = static_cast<double>(mouseymove);
 
-	if (is_running)
-	{
-// Don't increase turn speed when running (#474).
-#if 0
-		delta_x *= 1.5;
-#endif
-		delta_y *= 5.0;
-	}
-
-	delta_y = 0.0;
-
 	delta_x *= move_scale;
 	delta_y *= move_scale;
 
 	controlx += static_cast<int>(delta_x);
-	controly += static_cast<int>(delta_y);
+
+	// The software renderer can't tilt the view.
+	if (vid_is_hw())
+	{
+		constexpr auto max_pitch = 45.0;
+		const auto pitch_delta = static_cast<double>(static_cast<int>(delta_y)) / ANGLESCALE;
+		player_pitch = bstone::clamp(player_pitch - pitch_delta, -max_pitch, max_pitch);
+	}
 }
 
 /*
@@ -2014,6 +2004,7 @@ void PlayLoop()
 
 	framecount = frameon = 0;
 	anglefrac = 0;
+	player_pitch = 0.0;
 	buttonstate.reset();
 	ClearPaletteShifts();
 	ForceUpdateStatusBar();

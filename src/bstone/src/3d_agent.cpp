@@ -189,7 +189,6 @@ void ClearPaletteShifts();
 constexpr auto MOVESCALE = bstone::math::fixed_to_floating(150);
 constexpr auto BACKMOVESCALE = bstone::math::fixed_to_floating(100);
 
-#define ANGLESCALE (20)
 #define MAX_DA (100)
 
 #define MAX_TERM_COMMAND_LEN (31)
@@ -243,6 +242,7 @@ double thrustspeed;
 // unsigned plux,pluy; // player coordinates scaled to unsigned
 
 int anglefrac;
+double player_pitch;
 
 objtype* LastAttacker;
 

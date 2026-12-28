@@ -764,6 +764,7 @@ void IN_ClearKeysDown()
 	LastScan = ScanCode::sc_none;
 	LastASCII = key_None;
 	Keyboard.reset();
+	in_clear_mouse_deltas(); // Or the view jumps by whatever the mouse did during a dialog.
 }
 
 namespace {

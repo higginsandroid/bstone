@@ -6473,8 +6473,8 @@ try {
 
 void HwVideo::set_lamps()
 {
-	// Near the ceiling, so the floor below is not burned out. The sprites say nothing about where the bulb is.
-	constexpr auto lamp_height = 0.9;
+	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
+	constexpr auto lamp_height = 0.8;
 
 	auto lamps = std::vector<R3rVec3>{};
 

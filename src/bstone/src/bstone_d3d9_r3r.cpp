@@ -130,7 +130,7 @@ private:
 	D3DPRESENT_PARAMETERS present_parameters_{};
 	bool is_device_lost_{};
 	DrawState draw_state_{};
-	std::vector<R3rVec3> lamps_{};
+	std::vector<D3DLIGHT9> lamps_{};
 	std::size_t next_lamp_index_{};
 	bool are_lamps_sent_{true};
 
@@ -408,7 +408,33 @@ R3rShaderStageUPtr D3d9R3rImpl::do_create_shader_stage(const R3rShaderStageInitP
 
 void D3d9R3rImpl::do_set_lamps(Span<const R3rVec3> positions)
 {
-	lamps_.assign(positions.begin(), positions.end());
+	// A lamp shines evenly downward, because a light in all directions burns out the ceiling.
+	// A weaker light near the floor shines upward. It stands in for the light which a real room sends back,
+	// because the dark floor textures reflect too little and leave the ceiling black.
+	constexpr float up_height = 0.1F;
+	constexpr float up_brightness = 0.5F;
+
+	lamps_.clear();
+
+	for (const R3rVec3& position : positions)
+	{
+		D3DLIGHT9 light{};
+		light.Type = D3DLIGHT_SPOT;
+		light.Diffuse = D3DCOLORVALUE{1.0F, 1.0F, 1.0F, 1.0F};
+		light.Position = D3DVECTOR{position[0], position[1], position[2]};
+		light.Direction = D3DVECTOR{0.0F, 0.0F, -1.0F};
+		light.Range = 100.0F; // Longer than the map's diagonal.
+		light.Attenuation2 = 1.0F;
+		light.Phi = 3.14159265F;
+		light.Theta = 2.94F; // Softens only the edge.
+		lamps_.emplace_back(light);
+
+		light.Diffuse = D3DCOLORVALUE{up_brightness, up_brightness, up_brightness, 1.0F};
+		light.Position.z = up_height;
+		light.Direction.z = 1.0F;
+		lamps_.emplace_back(light);
+	}
+
 	next_lamp_index_ = 0;
 	are_lamps_sent_ = false;
 }
@@ -934,18 +960,7 @@ void D3d9R3rImpl::send_next_lamps()
 
 		if (is_used)
 		{
-			const R3rVec3& position = lamps_[next_lamp_index_++];
-			D3DLIGHT9 light{};
-			// Shines evenly below its height only, like a ceiling lamp. A light in all directions burns out the ceiling.
-			light.Type = D3DLIGHT_SPOT;
-			light.Direction = D3DVECTOR{0.0F, 0.0F, -1.0F};
-			light.Phi = 3.14159265F;
-			light.Theta = 2.94F; // Softens only the edge.
-			light.Diffuse = D3DCOLORVALUE{1.0F, 1.0F, 1.0F, 1.0F};
-			light.Position = D3DVECTOR{position[0], position[1], position[2]};
-			light.Range = 100.0F; // Longer than the map's diagonal.
-			light.Attenuation2 = 1.0F;
-			d3d9_r3r_ensure(device_->SetLight(i, &light), "SetLight");
+			d3d9_r3r_ensure(device_->SetLight(i, &lamps_[next_lamp_index_++]), "SetLight");
 		}
 
 		d3d9_r3r_ensure(device_->LightEnable(i, is_used), "LightEnable");

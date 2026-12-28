@@ -554,6 +554,7 @@ Notes:
     - `gl_3_2_c` - OpenGL 3.2 core or higher.
     - `gles_2_0` - OpenGL ES 2.0 or higher.
     - `vulkan` - Vulkan 1.0 or higher.
+    - `d3d9` - Direct3D 9, fixed-function pipeline. Windows only. Never selected by `auto_detect`. Has no distance shading.
     - 'null' - for development. Available in debug builds only.
 
   Default: `auto_detect`

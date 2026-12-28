@@ -66,6 +66,9 @@ constexpr auto vid_renderer_cvar_gl_2_0 = bstone::StringView{"gl_2_0"};
 constexpr auto vid_renderer_cvar_gl_3_2_c = bstone::StringView{"gl_3_2_c"};
 constexpr auto vid_renderer_cvar_gles_2_0 = bstone::StringView{"gles_2_0"};
 constexpr auto vid_renderer_cvar_vulkan = bstone::StringView{"vulkan"};
+#ifdef _WIN32
+constexpr auto vid_renderer_cvar_d3d9 = bstone::StringView{"d3d9"};
+#endif
 
 constexpr bstone::StringView vid_renderer_cvar_values[] =
 {
@@ -78,6 +81,9 @@ constexpr bstone::StringView vid_renderer_cvar_values[] =
 	vid_renderer_cvar_gl_3_2_c,
 	vid_renderer_cvar_gles_2_0,
 	vid_renderer_cvar_vulkan,
+#ifdef _WIN32
+	vid_renderer_cvar_d3d9,
+#endif
 };
 
 auto vid_renderer_cvar = bstone::CVar{
@@ -1078,6 +1084,12 @@ try {
 			renderer_type_sv = "Vulkan";
 			break;
 
+#ifdef _WIN32
+		case bstone::RendererType::d3d9:
+			renderer_type_sv = "Direct3D 9";
+			break;
+#endif
+
 		default:
 			BSTONE_THROW_STATIC_SOURCE("Unsupported renderer type.");
 	}
@@ -1096,6 +1108,9 @@ try {
 		case bstone::R3rType::gl_3_2_core: return "OpenGL 3.2 core";
 		case bstone::R3rType::gles_2_0: return "OpenGL ES 2.0";
 		case bstone::R3rType::vulkan: return "Vulkan";
+#ifdef _WIN32
+		case bstone::R3rType::d3d9: return "Direct3D 9";
+#endif
 		default: BSTONE_THROW_STATIC_SOURCE("Unsupported renderer type.");
 	}
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
@@ -1809,6 +1824,13 @@ bstone::RendererType vid_cfg_get_renderer_type() noexcept
 		return bstone::RendererType::vulkan;
 	}
 
+#ifdef _WIN32
+	if (renderer_sv == vid_renderer_cvar_d3d9)
+	{
+		return bstone::RendererType::d3d9;
+	}
+#endif
+
 	return bstone::RendererType::auto_detect;
 }
 
@@ -1842,6 +1864,12 @@ void vid_cfg_set_renderer_type(bstone::RendererType renderer_type)
 		case bstone::RendererType::vulkan:
 			renderer_sv = vid_renderer_cvar_vulkan;
 			break;
+
+#ifdef _WIN32
+		case bstone::RendererType::d3d9:
+			renderer_sv = vid_renderer_cvar_d3d9;
+			break;
+#endif
 
 		default:
 			renderer_sv = vid_renderer_cvar_auto_detect;
@@ -2232,6 +2260,9 @@ const VidRendererTypes& vid_get_available_renderer_types()
 		bstone::RendererType::gl_3_2_core,
 		bstone::RendererType::gles_2_0,
 		bstone::RendererType::vulkan,
+#ifdef _WIN32
+		bstone::RendererType::d3d9,
+#endif
 	};
 
 	return result;

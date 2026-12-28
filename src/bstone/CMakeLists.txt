@@ -616,6 +616,30 @@ source_group("bstone/renderer/3d/null" FILES ${BSTONE_BSTONE_RENDERER_3D_NULL_SO
 
 # ---------------------------------------------------------------------------
 
+if (WIN32)
+	set(BSTONE_BSTONE_RENDERER_3D_D3D9_SOURCES
+		src/bstone_d3d9_r3r.cpp
+		src/bstone_d3d9_r3r.h
+		src/bstone_d3d9_r3r_buffer.cpp
+		src/bstone_d3d9_r3r_buffer.h
+		src/bstone_d3d9_r3r_common.cpp
+		src/bstone_d3d9_r3r_common.h
+		src/bstone_d3d9_r3r_r2_texture.cpp
+		src/bstone_d3d9_r3r_r2_texture.h
+		src/bstone_d3d9_r3r_sampler.cpp
+		src/bstone_d3d9_r3r_sampler.h
+		src/bstone_d3d9_r3r_shader.cpp
+		src/bstone_d3d9_r3r_shader.h
+		src/bstone_d3d9_r3r_vertex_input.cpp
+		src/bstone_d3d9_r3r_vertex_input.h
+	)
+
+	target_sources(bstone PRIVATE ${BSTONE_BSTONE_RENDERER_3D_D3D9_SOURCES})
+	source_group("bstone/renderer/3d/d3d9" FILES ${BSTONE_BSTONE_RENDERER_3D_D3D9_SOURCES})
+endif ()
+
+# ---------------------------------------------------------------------------
+
 set(BSTONE_BSTONE_RENDERER_3D_GL_SOURCES
 	src/bstone_gl_r3r.cpp
 	src/bstone_gl_r3r.h

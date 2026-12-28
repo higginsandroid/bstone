@@ -936,7 +936,11 @@ void D3d9R3rImpl::send_next_lamps()
 		{
 			const R3rVec3& position = lamps_[next_lamp_index_++];
 			D3DLIGHT9 light{};
-			light.Type = D3DLIGHT_POINT;
+			// Shines evenly below its height only, like a ceiling lamp. A light in all directions burns out the ceiling.
+			light.Type = D3DLIGHT_SPOT;
+			light.Direction = D3DVECTOR{0.0F, 0.0F, -1.0F};
+			light.Phi = 3.14159265F;
+			light.Theta = 2.94F; // Softens only the edge.
 			light.Diffuse = D3DCOLORVALUE{1.0F, 1.0F, 1.0F, 1.0F};
 			light.Position = D3DVECTOR{position[0], position[1], position[2]};
 			light.Range = 100.0F; // Longer than the map's diagonal.

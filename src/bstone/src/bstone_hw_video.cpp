@@ -6473,8 +6473,8 @@ try {
 
 void HwVideo::set_lamps()
 {
-	// Well below the ceiling lamps. Closer to the ceiling, the light burns out a spot on it.
-	constexpr auto lamp_height = 0.6;
+	// Near the ceiling, so the floor below is not burned out. The sprites say nothing about where the bulb is.
+	constexpr auto lamp_height = 0.9;
 
 	auto lamps = std::vector<R3rVec3>{};
 

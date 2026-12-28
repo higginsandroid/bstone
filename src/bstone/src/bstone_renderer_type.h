@@ -34,6 +34,10 @@ enum class RendererType
 	gles_2_0,
 
 	vulkan,
+
+#ifdef _WIN32
+	d3d9,
+#endif
 }; // RendererType
 
 

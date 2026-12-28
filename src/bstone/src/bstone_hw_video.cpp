@@ -695,8 +695,14 @@ private:
 
 	static cgm::Mat4D make_gl_ortho_matrix(int width, int height);
 	static cgm::Mat4D make_vk_ortho_matrix(int width, int height);
+#ifdef _WIN32
+	static cgm::Mat4D make_d3d9_ortho_matrix(int width, int height);
+#endif
 	static cgm::Mat4D make_gl_perspective_matrix(double vfov, double w, double h, double n, double f);
 	static cgm::Mat4D make_vk_perspective_matrix(double vfov, double w, double h, double n, double f);
+#ifdef _WIN32
+	static cgm::Mat4D make_d3d9_perspective_matrix(double vfov, double w, double h, double n, double f);
+#endif
 
 	static void convert(const cgm::Vec4F& src, R3rVec4& dst);
 	static void convert(const cgm::Vec2D& src, R3rVec2& dst);
@@ -2330,6 +2336,29 @@ cgm::Mat4D HwVideo::make_vk_ortho_matrix(int width, int height)
 	};
 }
 
+#ifdef _WIN32
+cgm::Mat4D HwVideo::make_d3d9_ortho_matrix(int width, int height)
+{
+	/*
+	Input: origin - left-bottom; x - right; y - up, z - forward.
+	Same as OpenGL one, but the depth range is [0..1].
+
+	[ 2/w  0  0 -1 ]
+	[  0  2/h 0 -1 ]
+	[  0   0  1  0 ]
+	[  0   0  0  1 ]
+	*/
+	const double _11 = 2.0 / static_cast<double>(width);
+	const double _22 = 2.0 / static_cast<double>(height);
+	return cgm::Mat4D{
+		_11,   0, 0, 0,
+		  0, _22, 0, 0,
+		  0,   0, 1, 0,
+		 -1,  -1, 0, 1,
+	};
+}
+#endif
+
 cgm::Mat4D HwVideo::make_gl_perspective_matrix(double vfov, double w, double h, double n, double f)
 {
 	/*
@@ -2377,6 +2406,34 @@ cgm::Mat4D HwVideo::make_vk_perspective_matrix(double vfov, double w, double h, 
 		  0,   0, _34, 0,
 	};
 }
+
+#ifdef _WIN32
+cgm::Mat4D HwVideo::make_d3d9_perspective_matrix(double vfov, double w, double h, double n, double f)
+{
+	/*
+	Input: x - right; y - down; z - forward.
+	Derived: a = w/h; s = 1/tan(vfov/2).
+	Same as OpenGL one, but the depth range is [0..1].
+
+	[ s/a  0    0        0      ]
+	[  0  -s    0        0      ]
+	[  0   0 f/(f-n) -f*n/(f-n) ]
+	[  0   0    1        0      ]
+	*/
+	const double   a =  w / h;
+	const double   s =  1 / std::tan(vfov / 2);
+	const double _11 =  s / a;
+	const double _22 = -s;
+	const double _33 =  f / (f - n);
+	const double _34 = -(f * n) / (f - n);
+	return cgm::Mat4D{
+		_11,   0,   0, 0,
+		  0, _22,   0, 0,
+		  0,   0, _33, 1,
+		  0,   0, _34, 0,
+	};
+}
+#endif
 
 void HwVideo::convert(const cgm::Vec4F& src, R3rVec4& dst)
 {
@@ -2942,6 +2999,9 @@ try {
 		case RendererType::gl_3_2_core: return R3rType::gl_3_2_core;
 		case RendererType::gles_2_0: return R3rType::gles_2_0;
 		case RendererType::vulkan: return R3rType::vulkan;
+#ifdef _WIN32
+		case RendererType::d3d9: return R3rType::d3d9;
+#endif
 		default: BSTONE_THROW_STATIC_SOURCE("Unsupported renderer type.");
 	}
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
@@ -4169,6 +4229,11 @@ void HwVideo::build_2d_projection_matrix() noexcept
 		case R3rType::vulkan:
 			r2_matrix_projection_ = make_vk_ortho_matrix(vid_layout_.screen_width, vid_layout_.screen_height);
 			break;
+#ifdef _WIN32
+		case R3rType::d3d9:
+			r2_matrix_projection_ = make_d3d9_ortho_matrix(vid_layout_.screen_width, vid_layout_.screen_height);
+			break;
+#endif
 #ifndef NDEBUG
 		case R3rType::null:
 			r2_matrix_projection_ = cgm::Mat4D::get_identity();
@@ -4278,6 +4343,16 @@ void HwVideo::build_projection_matrix() noexcept
 				camera_near_distance_,
 				camera_far_distance_) * r3_matrix_bs_to_r_;
 			break;
+#ifdef _WIN32
+		case R3rType::d3d9:
+			r3_matrix_projection_ = make_d3d9_perspective_matrix(
+				camera_vfov_rad_,
+				vid_layout_.screen_viewport_width,
+				vid_layout_.screen_viewport_height,
+				camera_near_distance_,
+				camera_far_distance_) * r3_matrix_bs_to_r_;
+			break;
+#endif
 #ifndef NDEBUG
 		case R3rType::null:
 			r3_matrix_projection_ = cgm::Mat4D::get_identity();
@@ -4580,6 +4655,13 @@ void HwVideo::build_player_weapon_projection_matrix() noexcept
 				vid_layout_.screen_viewport_width,
 				vid_layout_.screen_viewport_height);
 			break;
+#ifdef _WIN32
+		case R3rType::d3d9:
+			player_weapon_projection_matrix_ = make_d3d9_ortho_matrix(
+				vid_layout_.screen_viewport_width,
+				vid_layout_.screen_viewport_height);
+			break;
+#endif
 #ifndef NDEBUG
 		case R3rType::null:
 			player_weapon_projection_matrix_ = cgm::Mat4D::get_identity();
@@ -4882,6 +4964,11 @@ void HwVideo::update_3d_fade_ortho()
 		case R3rType::vulkan:
 			r3_fade_ortho_mat_ = make_vk_ortho_matrix(vid_layout_.screen_viewport_width, vid_layout_.screen_viewport_height);
 			break;
+#ifdef _WIN32
+		case R3rType::d3d9:
+			r3_fade_ortho_mat_ = make_d3d9_ortho_matrix(vid_layout_.screen_viewport_width, vid_layout_.screen_viewport_height);
+			break;
+#endif
 #ifndef NDEBUG
 		case R3rType::null:
 			r3_fade_ortho_mat_ = cgm::Mat4D::get_identity();

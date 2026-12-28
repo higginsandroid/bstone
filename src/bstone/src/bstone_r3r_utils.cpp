@@ -196,6 +196,9 @@ try {
 	case R3rType::gl_3_2_core:
 	case R3rType::gles_2_0:
 	case R3rType::vulkan:
+#ifdef _WIN32
+	case R3rType::d3d9:
+#endif
 		break;
 
 	default:

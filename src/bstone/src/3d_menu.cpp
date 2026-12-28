@@ -5047,6 +5047,9 @@ const std::string& menu_video_mode_renderer_type_get_string(
 	static const auto null_string = std::string{"NULL"};
 #endif
 	static const auto vulkan_string = std::string{"VULKAN"};
+#ifdef _WIN32
+	static const auto d3d9_string = std::string{"DIRECT3D 9"};
+#endif
 
 	switch (renderer_type)
 	{
@@ -5072,6 +5075,11 @@ const std::string& menu_video_mode_renderer_type_get_string(
 
 		case bstone::RendererType::vulkan:
 			return vulkan_string;
+
+#ifdef _WIN32
+		case bstone::RendererType::d3d9:
+			return d3d9_string;
+#endif
 
 		default:
 			BSTONE_THROW_STATIC_SOURCE("Unsupported renderer type.");

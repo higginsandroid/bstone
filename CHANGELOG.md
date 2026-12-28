@@ -2,6 +2,12 @@
 # Changelog
 
 
+## [Unreleased]
+### Added
+- [WINDOWS] Direct3D 9 renderer that uses only the fixed-function pipeline.
+- [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
+
+
 ## [1.3.4] - 2026-05-27
 ### Fixed
 - [#550] Nuked OPL3 audio decoding

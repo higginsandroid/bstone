@@ -16,6 +16,9 @@ SPDX-License-Identifier: MIT
 #endif
 #include "bstone_gl_r3r.h"
 #include "bstone_vk_r3r.h"
+#ifdef _WIN32
+#include "bstone_d3d9_r3r.h"
+#endif
 
 namespace bstone {
 
@@ -92,6 +95,12 @@ try {
 		case R3rType::vulkan:
 			gl_renderer_ = make_vk_r3r(video_mgr_, window_mgr_, param);
 			return gl_renderer_.get();
+
+#ifdef _WIN32
+		case R3rType::d3d9:
+			gl_renderer_ = make_d3d9_r3r(video_mgr_, window_mgr_, param);
+			return gl_renderer_.get();
+#endif
 
 		default:
 			BSTONE_THROW_STATIC_SOURCE("Unsupported renderer type.");

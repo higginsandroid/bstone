@@ -17,6 +17,7 @@ SPDX-License-Identifier: MIT
 namespace bstone {
 
 using R3rVec2 = std::array<float, 2>;
+using R3rVec3 = std::array<float, 3>;
 using R3rVec4 = std::array<float, 4>;
 using R3rMat4 = std::array<float, 16>;
 

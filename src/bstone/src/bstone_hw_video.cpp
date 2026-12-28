@@ -987,6 +987,9 @@ private:
 	void build_bs_to_ren_matrix();
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
+#ifdef _WIN32
+	void build_d3d9_view_matrix() noexcept;
+#endif
 	void build_projection_matrix() noexcept;
 	void build_3d_matrices() noexcept;
 	void build_matrices() noexcept;
@@ -2411,19 +2414,18 @@ cgm::Mat4D HwVideo::make_vk_perspective_matrix(double vfov, double w, double h, 
 cgm::Mat4D HwVideo::make_d3d9_perspective_matrix(double vfov, double w, double h, double n, double f)
 {
 	/*
-	Input: x - right; y - down; z - forward.
+	Input: x - right; y - up; z - forward.
 	Derived: a = w/h; s = 1/tan(vfov/2).
-	Same as OpenGL one, but the depth range is [0..1].
 
 	[ s/a  0    0        0      ]
-	[  0  -s    0        0      ]
+	[  0   s    0        0      ]
 	[  0   0 f/(f-n) -f*n/(f-n) ]
 	[  0   0    1        0      ]
 	*/
 	const double   a =  w / h;
 	const double   s =  1 / std::tan(vfov / 2);
 	const double _11 =  s / a;
-	const double _22 = -s;
+	const double _22 =  s;
 	const double _33 =  f / (f - n);
 	const double _34 = -(f * n) / (f - n);
 	return cgm::Mat4D{
@@ -4293,6 +4295,21 @@ void HwVideo::build_bs_to_ren_matrix()
 	[ x 0 0 0]
 	[ 0 0 0 1]
 	*/
+#ifdef _WIN32
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		// RTX Remix takes the camera from the view and projection matrices, so the axis swap goes
+		// into the view matrix and the height stretch into the model one. See the build functions below.
+		r3_matrix_bs_to_r_ = cgm::Mat4D{
+			0, 0, 1, 0,
+			1, 0, 0, 0,
+			0, 1, 0, 0,
+			0, 0, 0, 1,
+		};
+		return;
+	}
+#endif
+
 	const double _23 = -height_compensation_factor;
 	r3_matrix_bs_to_r_ = cgm::Mat4D{
 		0,   0, 1, 0,
@@ -4305,10 +4322,25 @@ void HwVideo::build_bs_to_ren_matrix()
 void HwVideo::build_model_matrix() noexcept
 {
 	r3_matrix_model_ = cgm::Mat4D::get_identity();
+
+#ifdef _WIN32
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		r3_matrix_model_ = cgm::scale(r3_matrix_model_, cgm::Vec3D{1.0, 1.0, height_compensation_factor});
+	}
+#endif
 }
 
 void HwVideo::build_view_matrix() noexcept
 {
+#ifdef _WIN32
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		build_d3d9_view_matrix();
+		return;
+	}
+#endif
+
 	if (player == nullptr)
 	{
 		r3_matrix_view_ = cgm::Mat4D::get_identity();
@@ -4324,6 +4356,28 @@ void HwVideo::build_view_matrix() noexcept
 	view_matrix = cgm::translate(view_matrix, -view_position_);
 	r3_matrix_view_ = view_matrix;
 }
+
+#ifdef _WIN32
+void HwVideo::build_d3d9_view_matrix() noexcept
+{
+	r3_matrix_view_ = r3_matrix_bs_to_r_;
+
+	if (player == nullptr)
+	{
+		return;
+	}
+
+	// The model matrix has already stretched the height, so only rotate and move here.
+	const cgm::Vec3D position{
+		view_position_[0],
+		view_position_[1],
+		view_position_[2] * height_compensation_factor};
+
+	r3_matrix_view_ = cgm::rotate(r3_matrix_view_, math::deg_to_rad(player_pitch), cgm::Vec3D{0.0, 1.0, 0.0});
+	r3_matrix_view_ = cgm::rotate(r3_matrix_view_, player_angle_rad_, cgm::Vec3D{0.0, 0.0, 1.0});
+	r3_matrix_view_ = cgm::translate(r3_matrix_view_, -position);
+}
+#endif
 
 void HwVideo::build_projection_matrix() noexcept
 {
@@ -4354,7 +4408,7 @@ void HwVideo::build_projection_matrix() noexcept
 				vid_layout_.screen_viewport_width,
 				vid_layout_.screen_viewport_height,
 				camera_near_distance_,
-				camera_far_distance_) * r3_matrix_bs_to_r_;
+				camera_far_distance_);
 			break;
 #endif
 #ifndef NDEBUG

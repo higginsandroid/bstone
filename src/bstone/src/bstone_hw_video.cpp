@@ -987,6 +987,7 @@ private:
 	void build_bs_to_ren_matrix();
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
+	void set_lamps();
 #ifdef _WIN32
 	void build_d3d9_view_matrix() noexcept;
 #endif
@@ -6469,6 +6470,41 @@ try {
 	texture_mgr_->update_solid_1x1(HwTextureMgrSolid1x1Id::fade_3d, rgba_8);
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void HwVideo::set_lamps()
+{
+	// Just below the ceiling lamps. The sprites say nothing about where the bulb is.
+	constexpr auto lamp_height = 0.75;
+
+	auto lamps = std::vector<R3rVec3>{};
+
+	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
+	{
+		// Bright statics which are not lamps: the video game machine and the bonus.
+		if (lamp->shapenum == -1 ||
+			lamp->lighting != LAMP_ON_SHADING ||
+			lamp->shapenum == SPR_STAT_47 ||
+			lamp->shapenum == SPR_STAT_51)
+		{
+			continue;
+		}
+
+		// Only what is drawn can cast a shadow, so skip the lamps behind closed doors.
+		const auto area = GetAreaNumber(lamp->tilex, lamp->tiley);
+
+		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
+		{
+			continue;
+		}
+
+		lamps.emplace_back(R3rVec3{
+			lamp->tilex + 0.5F,
+			lamp->tiley + 0.5F,
+			static_cast<float>(lamp_height * height_compensation_factor)});
+	}
+
+	renderer_->set_lamps(Span<const R3rVec3>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
+}
+
 void HwVideo::present_3d()
 try {
 	auto& command_buffer = r3_command_buffer_;
@@ -6482,6 +6518,7 @@ try {
 
 	const auto is_shading = (!gp_no_shading());
 
+	set_lamps();
 	update_3d_fade();
 
 	command_buffer->enable(true);

@@ -95,6 +95,8 @@ public:
 	R3rShaderUPtr create_shader(const R3rShaderInitParam& param);
 	R3rShaderStageUPtr create_shader_stage(const R3rShaderStageInitParam& param);
 
+	// World positions of the lamps to light the next submitted 3D scene with.
+	void set_lamps(Span<const R3rVec3> positions);
 	void submit_commands(Span<R3rCmdBuffer*> command_buffers);
 	void wait_for_device();
 
@@ -130,6 +132,8 @@ private:
 	virtual R3rShaderUPtr do_create_shader(const R3rShaderInitParam& param) = 0;
 	virtual R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) = 0;
 
+	// Only Direct3D 9 passes lamps on. The other renderers have no lights.
+	virtual void do_set_lamps(Span<const R3rVec3> positions);
 	virtual void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) = 0;
 	virtual void do_wait_for_device() = 0;
 };

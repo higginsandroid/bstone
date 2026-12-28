@@ -113,6 +113,13 @@ try {
 	return do_create_shader_stage(param);
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void R3r::set_lamps(Span<const R3rVec3> positions)
+{
+	do_set_lamps(positions);
+}
+
+void R3r::do_set_lamps(Span<const R3rVec3>) {}
+
 void R3r::submit_commands(Span<R3rCmdBuffer*> command_buffers)
 try {
 	return do_submit_commands(command_buffers);

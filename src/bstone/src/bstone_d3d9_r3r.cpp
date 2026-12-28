@@ -20,6 +20,7 @@ Differences from the other 3D renderers:
 #include <cstdint>
 #include <algorithm>
 #include <string>
+#include <vector>
 #include "bstone_assert.h"
 #include "bstone_exception.h"
 #include "bstone_hw_shader_registry.h"
@@ -83,6 +84,7 @@ private:
 	R3rShaderUPtr do_create_shader(const R3rShaderInitParam& param) override;
 	R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) override;
 
+	void do_set_lamps(Span<const R3rVec3> positions) override;
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
 
@@ -128,6 +130,9 @@ private:
 	D3DPRESENT_PARAMETERS present_parameters_{};
 	bool is_device_lost_{};
 	DrawState draw_state_{};
+	std::vector<R3rVec3> lamps_{};
+	std::size_t next_lamp_index_{};
+	bool are_lamps_sent_{true};
 
 private:
 	void initialize_window();
@@ -152,6 +157,7 @@ private:
 	D3DVIEWPORT9 make_d3d9_viewport() const;
 	void apply_transforms(const D3DVIEWPORT9& d3d9_viewport);
 	void apply_render_states();
+	void send_next_lamps();
 	void apply_sampler_state();
 
 	static D3DBLEND map_blending_factor(R3rBlendingFactor factor);
@@ -398,6 +404,13 @@ R3rShaderUPtr D3d9R3rImpl::do_create_shader(const R3rShaderInitParam& param)
 R3rShaderStageUPtr D3d9R3rImpl::do_create_shader_stage(const R3rShaderStageInitParam& param)
 {
 	return make_d3d9_r3r_shader_stage(param);
+}
+
+void D3d9R3rImpl::do_set_lamps(Span<const R3rVec3> positions)
+{
+	lamps_.assign(positions.begin(), positions.end());
+	next_lamp_index_ = 0;
+	are_lamps_sent_ = false;
 }
 
 void D3d9R3rImpl::do_submit_commands(Span<R3rCmdBuffer*> command_buffers)
@@ -836,6 +849,7 @@ void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 	apply_transforms(d3d9_viewport);
 	apply_render_states();
 	apply_sampler_state();
+	send_next_lamps();
 
 	d3d9_r3r_ensure(device_->SetTexture(0, draw_state_.r2_texture->get_d3d9_texture()), "SetTexture");
 	d3d9_r3r_ensure(device_->SetVertexDeclaration(vertex_input.get_d3d9_declaration()), "SetVertexDeclaration");
@@ -900,6 +914,40 @@ void D3d9R3rImpl::apply_transforms(const D3DVIEWPORT9& d3d9_viewport)
 	device_->SetTransform(D3DTS_WORLD, &world_matrix);
 	device_->SetTransform(D3DTS_VIEW, &view_matrix);
 	device_->SetTransform(D3DTS_PROJECTION, &projection_matrix);
+}
+
+void D3d9R3rImpl::send_next_lamps()
+{
+	// Direct3D 9 allows eight lights at once, but RTX Remix collects the lights of all draws in a frame.
+	// So each 3D draw brings the next eight. Without RTX Remix they do nothing, because lighting is off.
+	constexpr DWORD max_lights = 8;
+	constexpr int perspective_44 = 15;
+
+	if (are_lamps_sent_ || draw_state_.projection_matrix[perspective_44] != 0.0F)
+	{
+		return;
+	}
+
+	for (DWORD i = 0; i < max_lights; ++i)
+	{
+		const bool is_used = next_lamp_index_ < lamps_.size();
+
+		if (is_used)
+		{
+			const R3rVec3& position = lamps_[next_lamp_index_++];
+			D3DLIGHT9 light{};
+			light.Type = D3DLIGHT_POINT;
+			light.Diffuse = D3DCOLORVALUE{1.0F, 1.0F, 1.0F, 1.0F};
+			light.Position = D3DVECTOR{position[0], position[1], position[2]};
+			light.Range = 100.0F; // Longer than the map's diagonal.
+			light.Attenuation2 = 1.0F;
+			d3d9_r3r_ensure(device_->SetLight(i, &light), "SetLight");
+		}
+
+		d3d9_r3r_ensure(device_->LightEnable(i, is_used), "LightEnable");
+	}
+
+	are_lamps_sent_ = next_lamp_index_ >= lamps_.size();
 }
 
 void D3d9R3rImpl::apply_render_states()

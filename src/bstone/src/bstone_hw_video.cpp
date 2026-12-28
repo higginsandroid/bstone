@@ -1087,6 +1087,7 @@ private:
 	void render_pushwalls();
 	void render_doors();
 
+	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
 	void update_cloaked_actor(const Sprite& sprite);
 	static int calculate_actor_anim_rotation(const objtype& bs_actor);
 	int get_bs_actor_sprite_id(const objtype& bs_actor);
@@ -5897,6 +5898,13 @@ try {
 	door_draw_item_count_ = draw_side_index;
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+bool HwVideo::is_cloaked_actor(const Sprite& sprite) noexcept
+{
+	return
+		sprite.type == SpriteType::actor &&
+		(sprite.bs_object.actor->flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED;
+}
+
 void HwVideo::update_cloaked_actor(const Sprite& sprite)
 try {
 	if (!sprite.flags.is_visible)
@@ -5909,9 +5917,7 @@ try {
 		return;
 	}
 
-	const auto& actor = *sprite.bs_object.actor;
-
-	const auto is_cloaked = ((actor.flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED);
+	const auto is_cloaked = is_cloaked_actor(sprite);
 
 	const auto vertex_color = (
 		is_cloaked
@@ -6276,6 +6282,13 @@ try {
 		command.is_enable = true;
 	}
 
+	// Blended sprites flicker in RTX Remix, so the Direct3D 9 renderer cuts out the solid ones.
+#ifdef _WIN32
+	const auto is_cutout_supported = (renderer_->get_type() == R3rType::d3d9);
+#else
+	constexpr auto is_cutout_supported = false;
+#endif
+
 	using CurrentTextureId = ModValue<int>;
 
 	auto draw_index = 0;
@@ -6288,6 +6301,7 @@ try {
 		auto is_first = true;
 		auto last_texture_id = 0;
 		auto last_lighting = 0;
+		auto last_is_cutout = false;
 
 		draw_quad_count = 0;
 
@@ -6322,13 +6336,16 @@ try {
 				}
 			}
 
+			const auto is_cutout = is_cutout_supported && !is_cloaked_actor(*draw_item.sprite);
+
 			if (is_first)
 			{
 				is_first = false;
 				last_texture_id = texture_id;
 				last_lighting = lighting;
+				last_is_cutout = is_cutout;
 			}
-			else if (last_texture_id == texture_id && last_lighting == lighting)
+			else if (last_texture_id == texture_id && last_lighting == lighting && last_is_cutout == is_cutout)
 			{
 				++draw_quad_count;
 				++draw_index;
@@ -6366,6 +6383,12 @@ try {
 
 				auto& command = command_buffer->write_set_texture();
 				command.r2_texture = r2_texture;
+			}
+
+			if (is_cutout_supported)
+			{
+				auto& command = command_buffer->write_enable_blending();
+				command.is_enable = !last_is_cutout;
 			}
 
 			{

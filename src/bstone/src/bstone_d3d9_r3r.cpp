@@ -647,6 +647,8 @@ void D3d9R3rImpl::set_default_device_state()
 	device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
 	device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	device_->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
+	device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
+	device_->SetRenderState(D3DRS_ALPHAREF, 0x80);
 
 	// color = vertex color * texture color
 	device_->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
@@ -979,6 +981,10 @@ void D3d9R3rImpl::apply_render_states()
 	device_->SetRenderState(D3DRS_ZENABLE, is_depth_test ? D3DZB_TRUE : D3DZB_FALSE);
 	device_->SetRenderState(D3DRS_ZWRITEENABLE, is_depth_write ? TRUE : FALSE);
 	device_->SetRenderState(D3DRS_ALPHABLENDENABLE, draw_state_.is_blending_enabled ? TRUE : FALSE);
+
+	// Only solid sprites are drawn in 3D with neither depth writing nor blending. Cut them out by their alpha.
+	const bool is_cutout = is_depth_test && !is_depth_write && !draw_state_.is_blending_enabled;
+	device_->SetRenderState(D3DRS_ALPHATESTENABLE, is_cutout ? TRUE : FALSE);
 
 	if (draw_state_.is_blending_enabled)
 	{

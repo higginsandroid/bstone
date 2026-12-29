@@ -20,6 +20,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "bstone_atomic_flag.h"
 #include "bstone_exception_utils.h"
 #include "bstone_file_stream.h"
+#include "bstone_fs.h"
 #include "bstone_fs_utils.h"
 #include "bstone_globals.h"
 #include "bstone_hw_video.h"
@@ -444,6 +445,7 @@ try
 	);
 
 	const auto& screenshot_dir = get_screenshot_dir();
+	bstone::fs::create_directories(screenshot_dir.c_str());
 
 	const auto& assets_info = get_assets_info();
 

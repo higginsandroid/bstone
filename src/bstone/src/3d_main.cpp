@@ -10825,7 +10825,7 @@ const std::string& get_screenshot_dir()
 
 		if (screenshot_dir.empty())
 		{
-			screenshot_dir = get_profile_dir();
+			screenshot_dir = bstone::fs_utils::append_path(bstone::fs_utils::get_working_dir(), "screenshots");
 		}
 	}
 

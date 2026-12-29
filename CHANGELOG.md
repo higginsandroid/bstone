@@ -10,6 +10,10 @@
 - [WINDOWS] Direct3D 9 renderer sends the lamps as lights, tinted like their sprites, for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 
+### Changed
+- Default key to take a screenshot is <kbd>Home</kbd> now.
+- Screenshots are saved into the directory `screenshots` inside the working directory.
+
 ### Fixed
 - View snapping to whole degrees when turning (hardware renderers only).
 - View jumping after a dialog closes if the mouse was moved while it was open.

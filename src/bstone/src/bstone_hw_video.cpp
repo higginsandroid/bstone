@@ -6544,9 +6544,9 @@ try {
 R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 {
 	// Halfway between white and the color of the lamp in the sprite, and as bright as white.
-	if (sprite_id == SPR_STAT_3) // Orange floor lamp.
+	if (sprite_id == SPR_STAT_3) // Orange floor lamp. Half as strong, because its light looks too orange otherwise.
 	{
-		return R3rVec3{1.23F, 0.96F, 0.75F};
+		return R3rVec3{1.12F, 0.98F, 0.87F};
 	}
 
 	if (sprite_id == SPR_STAT_14) // Teal ceiling lamp.

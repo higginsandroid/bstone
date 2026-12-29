@@ -6707,7 +6707,7 @@ void HwVideo::build_room_lights()
 void HwVideo::set_lamps()
 {
 	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
-	constexpr auto lamp_height = 0.8;
+	static constexpr auto lamp_height = 0.8; // Static, because Visual C++ cannot use it in the lambda otherwise.
 
 	auto lamps = std::vector<R3rLamp>{};
 

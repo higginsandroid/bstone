@@ -20,6 +20,8 @@
 ### Fixed
 - View snapping to whole degrees when turning (hardware renderers only).
 - View jumping after a dialog closes if the mouse was moved while it was open.
+- Crash when taking a screenshot in fullscreen, if the configured window size is smaller than the desktop (hardware renderers only).
+- [WINDOWS] Direct3D 9 renderer hanging in fullscreen with RTX Remix. It always uses fake fullscreen now, and the menu shows one fullscreen mode.
 
 
 ## [1.3.4] - 2026-05-27

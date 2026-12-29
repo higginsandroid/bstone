@@ -1300,8 +1300,9 @@ try
 {
 	vid_is_take_screenshot_scheduled = false;
 
-	const auto width = vid_cfg_get_width();
-	const auto height = vid_cfg_get_height();
+	// Fullscreen uses the desktop size instead of the configured one.
+	const auto width = vid_layout_.window_width;
+	const auto height = vid_layout_.window_height;
 	const auto stride_rgb_888 = (((3 * width) + 3) / 4) * 4;
 	auto src_rgb_888_pixels = std::make_unique<std::uint8_t[]>(stride_rgb_888 * height);
 

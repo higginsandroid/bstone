@@ -120,6 +120,13 @@ void R3r::set_lamps(Span<const R3rLamp> lamps)
 
 void R3r::do_set_lamps(Span<const R3rLamp>) {}
 
+void R3r::set_haze(float density)
+{
+	do_set_haze(density);
+}
+
+void R3r::do_set_haze(float) {}
+
 void R3r::submit_commands(Span<R3rCmdBuffer*> command_buffers)
 try {
 	return do_submit_commands(command_buffers);

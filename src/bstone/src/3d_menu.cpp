@@ -129,6 +129,7 @@ enum MenuVideoLables
 	mvl_stretch_ui,
 	mvl_filler_color,
 	mvl_ambient_light,
+	mvl_haze,
 };
 // BBi
 
@@ -418,7 +419,7 @@ CP_iteminfo NewItems = {NM_X, NM_Y, 4, 1, 0, 16, {60, -2, 105, 16, 1}};
 CP_iteminfo SwitchItems = {MENU_X, 0, 0, 0, 0, 9, {87, -1, 132, 7, 1}};
 
 // BBi
-CP_iteminfo video_items = {MENU_X, MENU_Y + 30, 6, 0, 0, 9, {77, -1, 154, 7, 1}};
+CP_iteminfo video_items = {MENU_X, MENU_Y + 20, 7, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo video_mode_items = {MENU_X - 31, MENU_Y + 10, 8, 0, 0, 9, {67, -1, 184, 7, 1}};
 CP_iteminfo texturing_items = {MENU_X, MENU_Y + 10, 7, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo switches2_items = {MENU_X, MENU_Y + 30, 5, 0, 0, 9, {87, -1, 132, 7, 1}};
@@ -603,6 +604,7 @@ CP_itemtype video_menu[] =
 	{AT_ENABLED, "STRETCH UI", nullptr},
 	{AT_ENABLED, "FILLER COLOR", filler_color_routine},
 	{AT_ENABLED, "AMBIENT LIGHT", nullptr},
+	{AT_ENABLED, "HAZE", nullptr},
 };
 // BBi
 
@@ -4816,15 +4818,18 @@ void cp_sound_volume(
 }
 
 ///
-void draw_ambient_light_slider(
+void draw_video_slider(
+	int item_index,
+	int value,
+	int max_value,
 	bool is_selected)
 {
 	constexpr auto x = 192;
 	constexpr auto w = 38;
 	constexpr auto h = 5;
 	constexpr auto knob_w = 6;
-	const auto y = video_items.y + (mvl_ambient_light * video_items.y_spacing);
-	const auto knob_x = x + (((w - knob_w) * vid_cfg_get_ambient_light()) / vid_max_ambient_light);
+	const auto y = video_items.y + (item_index * video_items.y_spacing);
+	const auto knob_x = x + (((w - knob_w) * value) / max_value);
 	const auto outline_color = is_selected ? HIGHLIGHT_TEXT_COLOR : DEACTIAVED_TEXT_COLOR;
 	const auto knob_color = is_selected ? ENABLED_TEXT_COLOR : DISABLED_TEXT_COLOR;
 
@@ -4838,6 +4843,8 @@ void draw_video_descriptions(
 {
 	const auto ambient_light_instruction =
 		"LIGHT IN ROOMS BESIDES LAMPS: " + std::to_string(vid_cfg_get_ambient_light()) + "%";
+	const auto haze_instruction =
+		"HAZE OUTSIDE THE OFFICES: " + std::to_string(vid_cfg_get_haze()) + "%";
 
 	const char* instructions[] = {
 		"CHANGES THE VIDEO MODE",
@@ -4846,6 +4853,7 @@ void draw_video_descriptions(
 		"TOGGLES STRETCHING OF USER INTERFACE",
 		"SELECTS FILLER'S COLOR",
 		ambient_light_instruction.c_str(),
+		haze_instruction.c_str(),
 	};
 
 	fontnumber = 2;
@@ -4909,7 +4917,11 @@ void video_draw_switch(
 					continue;
 
 				case mvl_ambient_light:
-					draw_ambient_light_slider(i == which);
+					draw_video_slider(i, vid_cfg_get_ambient_light(), vid_max_ambient_light, i == which);
+					continue;
+
+				case mvl_haze:
+					draw_video_slider(i, vid_cfg_get_haze(), vid_max_haze, i == which);
 					continue;
 
 			case mvl_widescreen:
@@ -5576,6 +5588,18 @@ void video_menu_ambient_light_slider(
 	TicDelay(10);
 }
 
+void video_menu_haze_slider(
+	int item_index,
+	bool is_left,
+	bool)
+{
+	constexpr auto step = 10;
+	vid_cfg_set_haze(vid_cfg_get_haze() + (is_left ? -step : step));
+	video_draw_switch(static_cast<std::int16_t>(item_index));
+	VW_UpdateScreen();
+	TicDelay(10);
+}
+
 void video_menu_mode_routine(
 	const std::int16_t)
 {
@@ -6107,6 +6131,7 @@ void cp_video(
 	WaitKeyUp();
 
 	video_menu[mvl_ambient_light].carousel_func_ = video_menu_ambient_light_slider;
+	video_menu[mvl_haze].carousel_func_ = video_menu_haze_slider;
 
 	do
 	{

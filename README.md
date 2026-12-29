@@ -646,6 +646,13 @@ Notes:
   Values: [`0`..`200`]  
   Default: `70`
 
+* `--vid_haze value`  
+  Sets strength of the haze in the rooms that are not offices, in percent.  
+  Applicable only for `d3d9` renderer with RTX Remix and its option `rtx.volumetrics.enableFogRemap` on.  
+  Set the option `rtx.volumetrics.froxelMaxDistanceMeters` to `60`, or the haze lights up only near the player.  
+  Values: [`0`..`200`]  
+  Default: `100`
+
 * `--vid_texture_upscale_filter filter`  
   Sets texturing upscale filter.  
   Applicable only for 3D-rendering.  
@@ -876,6 +883,9 @@ Add option `--cheats` to enable these keys.
 
 * [stb_image / stb_image_write](http://github.com/nothings/stb)  
   See file `src/lib/stb/LICENSE` for license information.
+
+* [RTX Remix API](https://github.com/NVIDIAGameWorks/dxvk-remix)  
+  See file `src/lib/remix/LICENSE` for license information.
 
 * [xBRZ](http://sourceforge.net/projects/xbrz/)  
   See directory `src/lib/xbrz` for license information (`License.txt`) and essential changes made for the port (`bstone_changelog.txt`).

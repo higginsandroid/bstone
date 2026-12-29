@@ -16,8 +16,10 @@ Differences from the other 3D renderers:
 */
 
 #include "bstone_d3d9_r3r.h"
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <algorithm>
 #include <string>
 #include <vector>
@@ -36,6 +38,10 @@ Differences from the other 3D renderers:
 #include "bstone_d3d9_r3r_sampler.h"
 #include "bstone_d3d9_r3r_shader.h"
 #include "bstone_d3d9_r3r_vertex_input.h"
+#ifdef _WIN64
+#define REMIX_WINAPI_NO_LIBRARY_LOADER
+#include <remix/remix_c.h>
+#endif
 
 // ==========================================================================
 
@@ -85,6 +91,7 @@ private:
 	R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) override;
 
 	void do_set_lamps(Span<const R3rLamp> lamps) override;
+	void do_set_haze(float density) override;
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
 
@@ -107,6 +114,15 @@ private:
 		const R3rSampler* sampler;
 		const D3d9R3rVertexInput* vertex_input;
 	};
+
+#ifdef _WIN64
+	// A light for the API of RTX Remix.
+	struct FixedLight
+	{
+		D3DLIGHT9 light;
+		float haze_glow;
+	};
+#endif
 
 private:
 	static MemoryPool memory_pool_;
@@ -132,6 +148,13 @@ private:
 	DrawState draw_state_{};
 	std::vector<D3DLIGHT9> lamps_{};
 	bool are_lamps_sent_{true};
+#ifdef _WIN64
+	remixapi_Interface remix_{}; // Empty without RTX Remix.
+	std::vector<FixedLight> fixed_lights_{};
+	std::vector<FixedLight> sent_fixed_lights_{}; // In this frame.
+	std::vector<FixedLight> last_fixed_lights_{}; // In the last frame.
+#endif
+	float haze_density_{};
 
 private:
 	void initialize_window();
@@ -140,6 +163,10 @@ private:
 	void initialize_present_parameters(const R3rInitParam& param);
 	void initialize_device();
 	void initialize_device_features();
+#ifdef _WIN64
+	void initialize_remix();
+	void send_fixed_lights();
+#endif
 
 	bool is_msaa_supported(int sample_count) const;
 	D3DMULTISAMPLE_TYPE choose_msaa(R3rAaType aa_type, int aa_value) const;
@@ -359,6 +386,11 @@ void D3d9R3rImpl::do_read_pixels(
 
 void D3d9R3rImpl::do_present()
 {
+#ifdef _WIN64
+	last_fixed_lights_.swap(sent_fixed_lights_);
+	sent_fixed_lights_.clear();
+#endif
+
 	if (is_device_lost_)
 	{
 		return;
@@ -414,11 +446,28 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 	constexpr float up_brightness = 0.5F;
 
 	lamps_.clear();
+#ifdef _WIN64
+	fixed_lights_.clear();
+#endif
 
 	for (const R3rLamp& lamp : lamps)
 	{
 		const R3rVec3& position = lamp.position;
 		const R3rVec3& color = lamp.color;
+
+		const auto add_light = [this, &lamp](const D3DLIGHT9& light, float haze_glow)
+		{
+#ifdef _WIN64
+			// Only the API of RTX Remix can dim the glow of a light in haze.
+			if (lamp.haze_glow < 1.0F && remix_.DrawLightInstance != nullptr)
+			{
+				fixed_lights_.emplace_back(FixedLight{light, haze_glow});
+				return;
+			}
+#endif
+
+			lamps_.emplace_back(light);
+		};
 
 		D3DLIGHT9 light{};
 		light.Type = D3DLIGHT_SPOT;
@@ -429,17 +478,22 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 		light.Attenuation2 = 1.0F;
 		light.Phi = 3.14159265F;
 		light.Theta = 2.94F; // Softens only the edge.
-		lamps_.emplace_back(light);
+		add_light(light, lamp.haze_glow);
 
 		light.Diffuse.r *= up_brightness;
 		light.Diffuse.g *= up_brightness;
 		light.Diffuse.b *= up_brightness;
 		light.Position.z = up_height;
 		light.Direction.z = 1.0F;
-		lamps_.emplace_back(light);
+		add_light(light, 0.0F); // Nothing to see there that could glow.
 	}
 
 	are_lamps_sent_ = false;
+}
+
+void D3d9R3rImpl::do_set_haze(float density)
+{
+	haze_density_ = density;
 }
 
 void D3d9R3rImpl::do_submit_commands(Span<R3rCmdBuffer*> command_buffers)
@@ -564,7 +618,109 @@ void D3d9R3rImpl::initialize_device()
 			&device),
 		"CreateDevice");
 	device_.reset(device);
+
+#ifdef _WIN64
+	initialize_remix();
+#endif
 }
+
+#ifdef _WIN64
+void D3d9R3rImpl::initialize_remix()
+{
+	const auto initialize_library =
+		library_.find_symbol<PFN_remixapi_InitializeLibrary>("remixapi_InitializeLibrary");
+
+	if (initialize_library == nullptr)
+	{
+		return;
+	}
+
+	remixapi_InitializeLibraryInfo info{};
+	info.sType = REMIXAPI_STRUCT_TYPE_INITIALIZE_LIBRARY_INFO;
+	info.version = REMIXAPI_VERSION_MAKE(REMIXAPI_VERSION_MAJOR, REMIXAPI_VERSION_MINOR, REMIXAPI_VERSION_PATCH);
+
+	auto result = initialize_library(&info, &remix_);
+
+	if (result == REMIXAPI_ERROR_CODE_SUCCESS)
+	{
+		const auto get_ref_count = [this]()
+		{
+			d3d9_->AddRef();
+			return d3d9_->Release();
+		};
+
+		const auto ref_count = get_ref_count();
+		result = remix_.dxvk_RegisterD3D9Device(static_cast<IDirect3DDevice9Ex*>(device_.get()));
+
+		// The registration keeps a reference which nothing releases.
+		if (get_ref_count() > ref_count)
+		{
+			d3d9_->Release();
+		}
+	}
+
+	if (result != REMIXAPI_ERROR_CODE_SUCCESS)
+	{
+		remix_ = remixapi_Interface{};
+		logger_.log_warning("[D3D9] RTX Remix API is not available. All lights will glow in haze.");
+	}
+}
+
+void D3d9R3rImpl::send_fixed_lights()
+{
+	// The same light as RTX Remix makes of a Direct3D light, if `rtx.conf` has
+	// this scale and leaves the `rtx.lightConversion` settings alone.
+	constexpr float radius = 4.0F * 0.0041F; // Fixed radius times "rtx.sceneScale".
+	constexpr float pi = 3.14159265F;
+	constexpr float radiance_scale = 2.55F / (pi * radius * radius);
+
+	for (std::size_t i = 0; i < fixed_lights_.size(); ++i)
+	{
+		const FixedLight& fixed_light = fixed_lights_[i];
+		const D3DLIGHT9& light = fixed_light.light;
+		const auto is_same = [&fixed_light](const FixedLight& other)
+		{
+			return std::memcmp(&fixed_light, &other, sizeof(FixedLight)) == 0;
+		};
+
+		// One light per tile and direction.
+		const auto handle_value =
+			1 +
+			2 * (static_cast<std::uint64_t>(light.Position.y) * 1024 + static_cast<std::uint64_t>(light.Position.x)) +
+			(light.Direction.z > 0.0F ? 1 : 0);
+		auto handle = reinterpret_cast<remixapi_LightHandle>(handle_value);
+
+		// Creating a light anew makes it noisy for a while, so keep it as long as it doesn't change.
+		// But a light that was away has to be new, because RTX Remix has lost track of it.
+		if (std::none_of(last_fixed_lights_.cbegin(), last_fixed_lights_.cend(), is_same))
+		{
+			remixapi_LightInfoSphereEXT sphere{};
+			sphere.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO_SPHERE_EXT;
+			sphere.position = remixapi_Float3D{light.Position.x, light.Position.y, light.Position.z};
+			sphere.radius = radius;
+			sphere.shaping_hasvalue = 1;
+			sphere.shaping_value.direction = remixapi_Float3D{0.0F, 0.0F, light.Direction.z};
+			sphere.shaping_value.coneAngleDegrees = light.Phi * 0.5F * 180.0F / pi;
+			sphere.shaping_value.coneSoftness = std::cos(light.Theta * 0.5F) - std::cos(light.Phi * 0.5F);
+			sphere.volumetricRadianceScale = fixed_light.haze_glow;
+
+			remixapi_LightInfo info{};
+			info.sType = REMIXAPI_STRUCT_TYPE_LIGHT_INFO;
+			info.pNext = &sphere;
+			info.hash = handle_value;
+			info.radiance = remixapi_Float3D{
+				light.Diffuse.r * radiance_scale,
+				light.Diffuse.g * radiance_scale,
+				light.Diffuse.b * radiance_scale};
+			remix_.CreateLight(&info, &handle);
+		}
+
+		remix_.DrawLightInstance(handle);
+	}
+
+	sent_fixed_lights_ = fixed_lights_;
+}
+#endif
 
 void D3d9R3rImpl::initialize_device_features()
 {
@@ -648,6 +804,8 @@ void D3d9R3rImpl::set_default_device_state()
 {
 	device_->SetRenderState(D3DRS_LIGHTING, FALSE);
 	device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
+	device_->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_EXP);
+	device_->SetRenderState(D3DRS_FOGEND, bit_cast<DWORD>(1000.0F)); // Else RTX Remix takes the fog for water.
 	device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	device_->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
 	device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
@@ -965,20 +1123,25 @@ void D3d9R3rImpl::send_lamps(int min_vertex, int vertex_count, int first_index)
 	D3DMATRIX hidden_world_matrix = world_matrix;
 	hidden_world_matrix._43 -= 1000.0F;
 
+	const auto draw_hidden_triangle = [&]()
+	{
+		device_->SetTransform(D3DTS_WORLD, &hidden_world_matrix);
+		d3d9_r3r_ensure(
+			device_->DrawIndexedPrimitive(
+				D3DPT_TRIANGLELIST,
+				0,
+				static_cast<UINT>(min_vertex),
+				static_cast<UINT>(vertex_count),
+				static_cast<UINT>(first_index),
+				1),
+			"DrawIndexedPrimitive");
+	};
+
 	for (std::size_t first_lamp = 0; first_lamp == 0 || first_lamp < lamps_.size(); first_lamp += max_lights)
 	{
 		if (first_lamp > 0)
 		{
-			device_->SetTransform(D3DTS_WORLD, &hidden_world_matrix);
-			d3d9_r3r_ensure(
-				device_->DrawIndexedPrimitive(
-					D3DPT_TRIANGLELIST,
-					0,
-					static_cast<UINT>(min_vertex),
-					static_cast<UINT>(vertex_count),
-					static_cast<UINT>(first_index),
-					1),
-				"DrawIndexedPrimitive");
+			draw_hidden_triangle();
 		}
 
 		for (std::size_t i = 0; i < max_lights; ++i)
@@ -994,7 +1157,22 @@ void D3d9R3rImpl::send_lamps(int min_vertex, int vertex_count, int first_index)
 		}
 	}
 
+	// RTX Remix turns the first fog of a frame into haze for the whole frame.
+	// Only a hidden draw has it, so without RTX Remix nothing changes.
+	if (haze_density_ > 0.0F)
+	{
+		device_->SetRenderState(D3DRS_FOGENABLE, TRUE);
+		device_->SetRenderState(D3DRS_FOGDENSITY, bit_cast<DWORD>(haze_density_));
+		draw_hidden_triangle();
+		device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
+	}
+
 	device_->SetTransform(D3DTS_WORLD, &world_matrix);
+
+#ifdef _WIN64
+	send_fixed_lights();
+#endif
+
 	are_lamps_sent_ = true;
 }
 

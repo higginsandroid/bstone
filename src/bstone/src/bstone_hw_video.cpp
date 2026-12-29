@@ -989,7 +989,8 @@ private:
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
 	static R3rVec3 get_lamp_color(int sprite_id) noexcept;
-	static R3rVec3 get_actor_light_color(const objtype& bs_actor);
+	static R3rVec3 get_effect_light_color(int sprite_id);
+	static R3rVec3 get_sprite_light_color(int sprite_id);
 	static bool is_lamp(const statobj_t& bs_static);
 	static float get_room_light_strength(int area);
 	void build_room_lights();
@@ -6573,11 +6574,87 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 	return R3rVec3{1.0F, 1.0F, 1.0F};
 }
 
-R3rVec3 HwVideo::get_actor_light_color(const objtype& bs_actor)
+R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 {
-	// The sprite tells if the light is on, because these lights flash or flicker.
-	const auto sprite_id = bs_actor.state->shapenum + ((bs_actor.flags & FL_OFFSET_STATES) != 0 ? bs_actor.temp1 : 0);
+	// Shots, explosions and glowing enemies of Aliens of Gold.
+	struct Effect
+	{
+		int first_sprite_id;
+		R3rVec3 color; // Paler than in the sprites, because lights look more colorful.
+		std::vector<float> strengths; // Of each sprite, as a part of a lamp's light.
+	};
 
+	constexpr auto fire = R3rVec3{1.0F, 0.65F, 0.4F};
+	constexpr auto flash = R3rVec3{1.0F, 0.7F, 0.45F};
+	constexpr auto electricity = R3rVec3{0.8F, 0.88F, 1.0F};
+	constexpr auto blue = R3rVec3{0.5F, 0.5F, 1.0F};
+	constexpr auto pale_green = R3rVec3{0.8F, 1.0F, 0.5F};
+	constexpr auto green = R3rVec3{0.4F, 1.0F, 0.4F};
+
+	static const auto effects = std::vector<Effect>{
+		// The player's weapons.
+		{SPR_KNIFEATK2, flash, {0.4F}},
+		{SPR_PISTOLATK2, flash, {0.6F}},
+		{SPR_MACHINEGUNATK2, flash, {0.7F}},
+		{SPR_CHAINATK2, flash, {0.8F, 0.8F}},
+		{SPR_GRENADEATK2, flash, {1.0F}},
+
+		// Shots and explosions.
+		{SPR_GRENADE_FLY1, fire, {0.5F, 0.5F, 0.5F, 0.5F}},
+		{SPR_GRENADE_EXPLODE1, fire, {0.4F, 1.0F, 1.5F, 0.7F, 0.2F}},
+		{SPR_EXPLOSION_1, fire, {0.3F, 1.0F, 1.5F, 0.9F, 0.15F}},
+		{SPR_ELEC_SHOT1, electricity, {0.4F, 0.4F, 0.3F, 0.3F}},
+		{SPR_SPIT3_1, fire, {0.3F, 0.3F, 0.3F, 0.3F, 0.2F, 0.1F}},
+		{SPR_BOSS1_PROJ1, green, {0.3F, 0.3F, 0.3F, 0.4F, 0.6F, 0.6F}},
+
+		// Muzzle flashes of the enemies.
+		{SPR_RENT_SHOOT3, flash, {0.5F}},
+		{SPR_PRO_SHOOT3, flash, {0.5F}},
+		{SPR_SWAT_SHOOT3, flash, {0.5F}},
+		{SPR_OFC_SHOOT3, flash, {0.5F}},
+		{SPR_GOLD_SHOOT3, flash, {0.5F}},
+		{SPR_GENETIC_SHOOT3, flash, {0.5F}},
+		{SPR_TERROT_FIRE_1, flash, {0.6F, 0.6F}},
+		{SPR_BOSS2_SWING2, blue, {0.3F, 0.6F}},
+		{SPR_BOSS3_SWING2, flash, {0.4F, 0.6F}},
+		{SPR_BOSS4_SWING2, flash, {0.1F, 0.6F}},
+		{SPR_BOSS6_SWING2, flash, {0.7F, 0.7F}},
+
+		// Glowing and burning enemies and machines.
+		{SPR_ELEC_APPEAR1, electricity, {
+			0.1F, 0.25F, 0.3F, // Appears.
+			0.45F, 0.45F, 0.45F, 0.45F, 0.45F, // Walks, or gets hurt.
+			0.6F, 0.8F, 0.6F, // Shoots.
+			0.25F, 0.25F, 0.15F}}, // Dies.
+		{SPR_ELECTRO_SPHERE_ROAM1, electricity, {0.4F, 0.4F, 0.4F, 0.5F, 0.4F, 0.4F, 0.3F, 0.25F}},
+		{SPR_GSCOUT_DIE1, fire, {0.25F, 0.5F, 0.7F, 1.0F, 0.7F, 0.45F, 0.2F, 0.1F}},
+		{SPR_FSCOUT_DIE1, fire, {0.1F, 0.3F, 0.7F, 1.0F, 0.5F, 0.15F, 0.05F}},
+		{SPR_VITAL_STAND, pale_green, {0.2F}},
+		{SPR_VITAL_DIE_1, fire, {
+			0.4F, 0.6F, 0.65F, 0.65F, 0.6F, 0.5F, 0.4F, 0.45F, // Explodes.
+			0.5F, 0.6F, 0.55F}}, // Burns on.
+		{SPR_VITAL_OUCH, fire, {0.2F}},
+		{SPR_TERROT_DIE_1, fire, {0.3F, 0.6F, 0.3F}},
+		{SPR_GOLD_WARP1, flash, {0.2F, 0.3F, 0.4F, 0.3F, 0.1F}},
+	};
+
+	for (const auto& effect : effects)
+	{
+		const auto index = sprite_id - effect.first_sprite_id;
+
+		// The shareware does not have all of the sprites.
+		if (effect.first_sprite_id != 0 && index >= 0 && index < static_cast<int>(effect.strengths.size()))
+		{
+			const auto strength = effect.strengths[index];
+			return R3rVec3{effect.color[0] * strength, effect.color[1] * strength, effect.color[2] * strength};
+		}
+	}
+
+	return R3rVec3{};
+}
+
+R3rVec3 HwVideo::get_sprite_light_color(int sprite_id)
+{
 	// Force fields. Weaker than a lamp, in the color of the sprite.
 	if (sprite_id >= SPR_ELEC_ARC1 && sprite_id < SPR_ELEC_ARC4)
 	{
@@ -6608,8 +6685,13 @@ R3rVec3 HwVideo::get_actor_light_color(const objtype& bs_actor)
 		flicker_index = sprite_id - SPR_STEAM_PIPE;
 	}
 
-	const auto strength = flicker_index >= 0 ? flicker_strengths[flicker_index] : 0.0F;
-	return R3rVec3{strength, strength, strength};
+	if (flicker_index >= 0)
+	{
+		const auto strength = flicker_strengths[flicker_index];
+		return R3rVec3{strength, strength, strength};
+	}
+
+	return get_assets_info().is_aog() ? get_effect_light_color(sprite_id) : R3rVec3{};
 }
 
 bool HwVideo::is_lamp(const statobj_t& bs_static)
@@ -6749,10 +6831,10 @@ void HwVideo::set_lamps()
 
 	auto lamps = std::vector<R3rLamp>{};
 
-	const auto add_lamp = [&lamps](int tile_x, int tile_y, const R3rVec3& color)
+	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color)
 	{
 		// Skip the lamps behind closed doors, because their light stays there.
-		const auto area = GetAreaNumber(tile_x, tile_y);
+		const auto area = GetAreaNumber(static_cast<int>(x), static_cast<int>(y));
 
 		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
 		{
@@ -6760,8 +6842,8 @@ void HwVideo::set_lamps()
 		}
 
 		const auto position = R3rVec3{
-			tile_x + 0.5F,
-			tile_y + 0.5F,
+			static_cast<float>(x),
+			static_cast<float>(y),
 			static_cast<float>(lamp_height * height_compensation_factor)};
 
 		// RTX Remix takes only one of the lights at the same position, so add them up.
@@ -6790,7 +6872,7 @@ void HwVideo::set_lamps()
 	{
 		if (is_lamp(*lamp))
 		{
-			add_lamp(lamp->tilex, lamp->tiley, get_lamp_color(lamp->shapenum));
+			add_lamp(lamp->tilex + 0.5, lamp->tiley + 0.5, get_lamp_color(lamp->shapenum));
 		}
 	}
 
@@ -6800,19 +6882,28 @@ void HwVideo::set_lamps()
 	{
 		const auto strength = light.color[0] * room_light_scale;
 		add_lamp(
-			static_cast<int>(light.position[0]),
-			static_cast<int>(light.position[1]),
+			light.position[0],
+			light.position[1],
 			R3rVec3{strength, strength, strength});
 	}
 
 	for (auto actor = player->next; actor; actor = actor->next)
 	{
-		const auto color = get_actor_light_color(*actor);
+		// The sprite tells if the light is on, because many of these lights flash or flicker.
+		const auto sprite_id = actor->state->shapenum + ((actor->flags & FL_OFFSET_STATES) != 0 ? actor->temp1 : 0);
+		const auto color = get_sprite_light_color(sprite_id);
 
 		if (color[0] > 0.0F)
 		{
-			add_lamp(actor->tilex, actor->tiley, color);
+			add_lamp(actor->x, actor->y, color);
 		}
+	}
+
+	const auto weapon_color = get_sprite_light_color(player_get_weapon_sprite_id());
+
+	if (weapon_color[0] > 0.0F)
+	{
+		add_lamp(player->x, player->y, weapon_color);
 	}
 
 	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});

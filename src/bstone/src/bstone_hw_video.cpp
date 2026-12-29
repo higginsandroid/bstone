@@ -6760,7 +6760,7 @@ void HwVideo::set_lamps()
 	// Nearest first, so that only the farthest ones get lost.
 	const auto get_distance = [](const R3rLamp& lamp)
 	{
-		return std::hypot(lamp.position[0] - player->x / 65536.0F, lamp.position[1] - player->y / 65536.0F);
+		return std::hypot(lamp.position[0] - player->x, lamp.position[1] - player->y);
 	};
 
 	std::sort(

@@ -641,7 +641,7 @@ Notes:
   Default: `1`
 
 * `--vid_ambient_light value`  
-  Sets strength of the light in rooms without lamps, in percent.  
+  Sets strength of the light that rooms have besides their lamps, in percent.  
   Applicable only for `d3d9` renderer with RTX Remix.  
   Values: [`0`..`200`]  
   Default: `100`

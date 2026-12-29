@@ -6624,7 +6624,7 @@ float HwVideo::get_room_light_strength(int area)
 
 void HwVideo::build_room_lights()
 {
-	// Weak lights without a sprite, for the places which no lamp reaches.
+	// Weak lights without a sprite, for all rooms. The lamps add to them, so a room with lamps does not look darker.
 	constexpr auto light_height = 0.8;
 	constexpr auto max_distance = 5;
 
@@ -6635,15 +6635,7 @@ void HwVideo::build_room_lights()
 		int area;
 	};
 
-	auto lights = std::vector<Light>{}; // With the lamps.
-
-	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
-	{
-		if (is_lamp(*lamp))
-		{
-			lights.emplace_back(Light{lamp->tilex, lamp->tiley, GetAreaNumber(lamp->tilex, lamp->tiley)});
-		}
-	}
+	auto lights = std::vector<Light>{};
 
 	room_lights_.clear();
 	auto strengths = std::unordered_map<int, float>{};

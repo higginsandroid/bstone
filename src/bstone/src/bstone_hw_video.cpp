@@ -6881,7 +6881,7 @@ void HwVideo::build_room_lights()
 				room_lights_.emplace_back(R3rLamp{
 					R3rVec3{x + 0.5F, y + 0.5F, static_cast<float>(light_height * height_compensation_factor)},
 					R3rVec3{strength, strength, strength},
-					true});
+					0.0F}); // There is nothing to see that could glow.
 			}
 		}
 	}
@@ -6892,9 +6892,12 @@ void HwVideo::set_lamps()
 	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
 	static constexpr auto lamp_height = 0.8; // Static, because Visual C++ cannot use it in the lambda otherwise.
 
+	// At full strength, each lamp has a dense bright spot below it.
+	constexpr auto lamp_haze_glow = 0.5F;
+
 	auto lamps = std::vector<R3rLamp>{};
 
-	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, bool is_ambient = false)
+	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, float haze_glow = 1.0F)
 	{
 		// Skip the lamps behind closed doors, because their light stays there.
 		const auto area = GetAreaNumber(static_cast<int>(x), static_cast<int>(y));
@@ -6913,9 +6916,9 @@ void HwVideo::set_lamps()
 		const auto same_lamp = std::find_if(
 			lamps.begin(),
 			lamps.end(),
-			[&position, is_ambient](const R3rLamp& lamp)
+			[&position, haze_glow](const R3rLamp& lamp)
 			{
-				return lamp.position == position && lamp.is_ambient == is_ambient;
+				return lamp.position == position && lamp.haze_glow == haze_glow;
 			});
 
 		if (same_lamp != lamps.end())
@@ -6928,14 +6931,14 @@ void HwVideo::set_lamps()
 			return;
 		}
 
-		lamps.emplace_back(R3rLamp{position, color, is_ambient});
+		lamps.emplace_back(R3rLamp{position, color, haze_glow});
 	};
 
 	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
 	{
 		if (is_lamp(*lamp))
 		{
-			add_lamp(lamp->tilex + 0.5, lamp->tiley + 0.5, get_lamp_color(lamp->shapenum));
+			add_lamp(lamp->tilex + 0.5, lamp->tiley + 0.5, get_lamp_color(lamp->shapenum), lamp_haze_glow);
 		}
 	}
 
@@ -6948,7 +6951,7 @@ void HwVideo::set_lamps()
 			light.position[0],
 			light.position[1],
 			R3rVec3{strength, strength, strength},
-			light.is_ambient);
+			light.haze_glow);
 	}
 
 	for (auto actor = player->next; actor; actor = actor->next)

@@ -415,10 +415,11 @@ Examples:
 9 - Taking screenshots
 ======================
 
-Default key is <kbd>F5</kbd>.  
+Default key is <kbd>Home</kbd>.  
 Use menu to modify bindings.
 
-Taken screenshots are placed in the profile directory.
+Taken screenshots are placed in the `screenshots` directory inside the directory the game is started from.  
+To override the path use `--screenshot_dir` option.
 
 Supported format: [PNG](http://wikipedia.org/wiki/Portable_Network_Graphics)
 

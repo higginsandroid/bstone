@@ -1265,7 +1265,7 @@ void in_set_default_bindings()
 
 	in_bindings[e_bi_grab_mouse][0] = ScanCode::sc_u;
 
-	in_bindings[e_bi_take_screenshot][0] = ScanCode::sc_f5;
+	in_bindings[e_bi_take_screenshot][0] = ScanCode::sc_home;
 }
 
 bool in_is_binding_pressed(BindingId binding_id)

@@ -21,6 +21,12 @@ using R3rVec3 = std::array<float, 3>;
 using R3rVec4 = std::array<float, 4>;
 using R3rMat4 = std::array<float, 16>;
 
+struct R3rLamp
+{
+	R3rVec3 position; // In the world.
+	R3rVec3 color; // Linear RGB. White is all ones.
+};
+
 // ==========================================================================
 
 enum class R3rType

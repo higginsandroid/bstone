@@ -6756,6 +6756,21 @@ void HwVideo::set_lamps()
 		}
 	}
 
+	// The renderer cannot send more than eight lights with each draw, and big levels can have too many.
+	// Nearest first, so that only the farthest ones get lost.
+	const auto get_distance = [](const R3rLamp& lamp)
+	{
+		return std::hypot(lamp.position[0] - player->x / 65536.0F, lamp.position[1] - player->y / 65536.0F);
+	};
+
+	std::sort(
+		lamps.begin(),
+		lamps.end(),
+		[&get_distance](const R3rLamp& lhs, const R3rLamp& rhs)
+		{
+			return get_distance(lhs) < get_distance(rhs);
+		});
+
 	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }
 

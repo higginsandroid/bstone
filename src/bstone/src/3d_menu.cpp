@@ -128,6 +128,7 @@ enum MenuVideoLables
 	mvl_widescreen,
 	mvl_stretch_ui,
 	mvl_filler_color,
+	mvl_ambient_light,
 };
 // BBi
 
@@ -417,7 +418,7 @@ CP_iteminfo NewItems = {NM_X, NM_Y, 4, 1, 0, 16, {60, -2, 105, 16, 1}};
 CP_iteminfo SwitchItems = {MENU_X, 0, 0, 0, 0, 9, {87, -1, 132, 7, 1}};
 
 // BBi
-CP_iteminfo video_items = {MENU_X, MENU_Y + 30, 5, 0, 0, 9, {77, -1, 154, 7, 1}};
+CP_iteminfo video_items = {MENU_X, MENU_Y + 30, 6, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo video_mode_items = {MENU_X - 31, MENU_Y + 10, 8, 0, 0, 9, {67, -1, 184, 7, 1}};
 CP_iteminfo texturing_items = {MENU_X, MENU_Y + 10, 7, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo switches2_items = {MENU_X, MENU_Y + 30, 5, 0, 0, 9, {87, -1, 132, 7, 1}};
@@ -601,6 +602,7 @@ CP_itemtype video_menu[] =
 	{AT_ENABLED, "WIDESCREEN", nullptr},
 	{AT_ENABLED, "STRETCH UI", nullptr},
 	{AT_ENABLED, "FILLER COLOR", filler_color_routine},
+	{AT_ENABLED, "AMBIENT LIGHT", nullptr},
 };
 // BBi
 
@@ -4814,15 +4816,36 @@ void cp_sound_volume(
 }
 
 ///
+void draw_ambient_light_slider(
+	bool is_selected)
+{
+	constexpr auto x = 192;
+	constexpr auto w = 38;
+	constexpr auto h = 5;
+	constexpr auto knob_w = 6;
+	const auto y = video_items.y + (mvl_ambient_light * video_items.y_spacing) + 1;
+	const auto knob_x = x + (((w - knob_w) * vid_cfg_get_ambient_light()) / vid_max_ambient_light);
+	const auto outline_color = is_selected ? HIGHLIGHT_TEXT_COLOR : DEACTIAVED_TEXT_COLOR;
+	const auto knob_color = is_selected ? ENABLED_TEXT_COLOR : DISABLED_TEXT_COLOR;
+
+	VWB_Bar(x, y, w, h, HIGHLIGHT_BOX_COLOR);
+	DrawOutline(x - 1, static_cast<std::int16_t>(y - 1), w + 1, h + 1, outline_color, outline_color);
+	VWB_Bar(knob_x, y, knob_w, h, static_cast<std::uint8_t>(knob_color));
+}
+
 void draw_video_descriptions(
 	std::int16_t which)
 {
+	const auto ambient_light_instruction =
+		"LIGHT IN ROOMS WITHOUT LAMPS: " + std::to_string(vid_cfg_get_ambient_light()) + "%";
+
 	const char* instructions[] = {
 		"CHANGES THE VIDEO MODE",
 		"CHANGES TEXTURING OPTIONS",
 		"TOGGLES BETWEEN WIDESCREEN AND 4X3 MODES",
 		"TOGGLES STRETCHING OF USER INTERFACE",
 		"SELECTS FILLER'S COLOR",
+		ambient_light_instruction.c_str(),
 	};
 
 	fontnumber = 2;
@@ -4883,6 +4906,10 @@ void video_draw_switch(
 				case mvl_mode:
 				case mvl_texturing:
 				case mvl_filler_color:
+					continue;
+
+				case mvl_ambient_light:
+					draw_ambient_light_slider(i == which);
 					continue;
 
 			case mvl_widescreen:
@@ -5520,6 +5547,18 @@ void video_menu_mode_window_aa_factor_carousel(
 	TicDelay(20);
 }
 
+void video_menu_ambient_light_slider(
+	int item_index,
+	bool is_left,
+	bool)
+{
+	constexpr auto step = 10;
+	vid_cfg_set_ambient_light(vid_cfg_get_ambient_light() + (is_left ? -step : step));
+	video_draw_switch(static_cast<std::int16_t>(item_index));
+	VW_UpdateScreen();
+	TicDelay(10);
+}
+
 void video_menu_mode_routine(
 	const std::int16_t)
 {
@@ -6049,6 +6088,8 @@ void cp_video(
 	video_draw_menu();
 	MenuFadeIn();
 	WaitKeyUp();
+
+	video_menu[mvl_ambient_light].carousel_func_ = video_menu_ambient_light_slider;
 
 	do
 	{

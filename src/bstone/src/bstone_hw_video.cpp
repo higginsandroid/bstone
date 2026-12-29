@@ -595,6 +595,7 @@ private:
 	int wall_vertex_count_{};
 	int wall_last_xy_to_render_at_{};
 	XyWallMap xy_wall_map_{};
+	std::vector<R3rLamp> room_lights_{};
 	WallsToRenderList walls_to_render_{};
 
 	int wall_side_draw_item_count_{};
@@ -988,6 +989,9 @@ private:
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
 	static R3rVec3 get_lamp_color(int sprite_id) noexcept;
+	static bool is_lamp(const statobj_t& bs_static) noexcept;
+	static float get_room_light_strength(int area);
+	void build_room_lights();
 	void set_lamps();
 #ifdef _WIN32
 	void add_all_walls_and_doors();
@@ -1971,6 +1975,7 @@ try {
 	build_walls();
 	build_doors();
 	build_sprites();
+	build_room_lights();
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
 void HwVideo::on_update_wall_switch(int x, int y)
@@ -6562,39 +6567,215 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 	return R3rVec3{1.0F, 1.0F, 1.0F};
 }
 
-void HwVideo::set_lamps()
+bool HwVideo::is_lamp(const statobj_t& bs_static) noexcept
 {
-	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
-	constexpr auto lamp_height = 0.8;
+	// The video game machine and the bonus are bright too, but they are not lamps.
+	return bs_static.shapenum != -1 &&
+		bs_static.lighting == LAMP_ON_SHADING &&
+		bs_static.shapenum != SPR_STAT_47 &&
+		bs_static.shapenum != SPR_STAT_51;
+}
 
-	auto lamps = std::vector<R3rLamp>{};
+float HwVideo::get_room_light_strength(int area)
+{
+	// As a part of a lamp's light.
+	constexpr auto bare_strength = 0.24F;
+	constexpr auto office_strength = 0.6F;
+
+	// Walls of Aliens of Gold, by what their pictures show.
+	// Left out are the ones that say nothing about the room, like switches and elevator parts.
+	static const auto office_walls = std::unordered_set<int>{
+		11, 12, 16, 19, 20, 33, 34, 38, 39, 41, 42, 43, 44, 51, 52, 53, 58, 59, 60, 61, 62, 63};
+	static const auto bare_walls = std::unordered_set<int>{
+		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 23, 29, 30, 31, 35, 36, 37, 40, 46, 48, 49, 50, 54, 55, 56};
+
+	if (!get_assets_info().is_aog())
+	{
+		return bare_strength;
+	}
+
+	auto office_count = 0;
+	auto bare_count = 0;
+
+	for (auto y = 1; y < MAPSIZE - 1; ++y)
+	{
+		for (auto x = 1; x < MAPSIZE - 1; ++x)
+		{
+			if (tilemap[x][y] != 0 || GetAreaNumber(x, y) != area)
+			{
+				continue;
+			}
+
+			for (const auto tile : {tilemap[x - 1][y], tilemap[x + 1][y], tilemap[x][y - 1], tilemap[x][y + 1]})
+			{
+				if ((tile & 0x80) == 0) // Not a door.
+				{
+					office_count += static_cast<int>(office_walls.count(tile & tilemap_wall_mask));
+					bare_count += static_cast<int>(bare_walls.count(tile & tilemap_wall_mask));
+				}
+			}
+		}
+	}
+
+	const auto count = office_count + bare_count;
+	const auto office_share = count > 0 ? static_cast<float>(office_count) / count : 0.0F;
+	return bare_strength + (office_strength - bare_strength) * office_share;
+}
+
+void HwVideo::build_room_lights()
+{
+	// Weak lights without a sprite, for the places which no lamp reaches.
+	constexpr auto light_height = 0.8;
+	constexpr auto max_distance = 5;
+
+	struct Light
+	{
+		int x;
+		int y;
+		int area;
+	};
+
+	auto lights = std::vector<Light>{}; // With the lamps.
 
 	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
 	{
-		// Bright statics which are not lamps: the video game machine and the bonus.
-		if (lamp->shapenum == -1 ||
-			lamp->lighting != LAMP_ON_SHADING ||
-			lamp->shapenum == SPR_STAT_47 ||
-			lamp->shapenum == SPR_STAT_51)
+		if (is_lamp(*lamp))
 		{
-			continue;
+			lights.emplace_back(Light{lamp->tilex, lamp->tiley, GetAreaNumber(lamp->tilex, lamp->tiley)});
 		}
+	}
 
+	room_lights_.clear();
+	auto strengths = std::unordered_map<int, float>{};
+
+	// The places farthest from walls go first, to put the lights in the middle of the rooms.
+	for (auto clearance = 3; clearance >= 0; --clearance)
+	{
+		for (auto y = 1; y < MAPSIZE - 1; ++y)
+		{
+			for (auto x = 1; x < MAPSIZE - 1; ++x)
+			{
+				auto is_clear = true;
+
+				for (auto i = std::max(y - clearance, 0); is_clear && i <= std::min(y + clearance, MAPSIZE - 1); ++i)
+				{
+					for (auto j = std::max(x - clearance, 0); is_clear && j <= std::min(x + clearance, MAPSIZE - 1); ++j)
+					{
+						is_clear = (tilemap[j][i] == 0);
+					}
+				}
+
+				if (!is_clear)
+				{
+					continue;
+				}
+
+				const auto area = static_cast<int>(GetAreaNumber(x, y));
+
+				const auto is_lit = std::any_of(
+					lights.cbegin(),
+					lights.cend(),
+					[=](const Light& light)
+					{
+						const auto dx = light.x - x;
+						const auto dy = light.y - y;
+						return light.area == area && dx * dx + dy * dy <= max_distance * max_distance;
+					});
+
+				if (is_lit)
+				{
+					continue;
+				}
+
+				lights.emplace_back(Light{x, y, area});
+
+				if (strengths.count(area) == 0)
+				{
+					strengths[area] = get_room_light_strength(area);
+				}
+
+				const auto strength = strengths[area];
+
+				room_lights_.emplace_back(R3rLamp{
+					R3rVec3{x + 0.5F, y + 0.5F, static_cast<float>(light_height * height_compensation_factor)},
+					R3rVec3{strength, strength, strength}});
+			}
+		}
+	}
+}
+
+void HwVideo::set_lamps()
+{
+	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
+	static constexpr auto lamp_height = 0.8; // Static, because Visual C++ cannot use it in the lambda otherwise.
+
+	auto lamps = std::vector<R3rLamp>{};
+
+	const auto add_lamp = [&lamps](int tile_x, int tile_y, const R3rVec3& color)
+	{
 		// Skip the lamps behind closed doors, because their light stays there.
-		const auto area = GetAreaNumber(lamp->tilex, lamp->tiley);
+		const auto area = GetAreaNumber(tile_x, tile_y);
 
 		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
 		{
-			continue;
+			return;
 		}
 
 		const auto position = R3rVec3{
-			lamp->tilex + 0.5F,
-			lamp->tiley + 0.5F,
+			tile_x + 0.5F,
+			tile_y + 0.5F,
 			static_cast<float>(lamp_height * height_compensation_factor)};
 
-		lamps.emplace_back(R3rLamp{position, get_lamp_color(lamp->shapenum)});
+		lamps.emplace_back(R3rLamp{position, color});
+	};
+
+	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
+	{
+		if (is_lamp(*lamp))
+		{
+			add_lamp(lamp->tilex, lamp->tiley, get_lamp_color(lamp->shapenum));
+		}
 	}
+
+	const auto room_light_scale = vid_cfg_get_ambient_light() / 100.0F;
+
+	for (const auto& light : room_lights_)
+	{
+		const auto strength = light.color[0] * room_light_scale;
+		add_lamp(
+			static_cast<int>(light.position[0]),
+			static_cast<int>(light.position[1]),
+			R3rVec3{strength, strength, strength});
+	}
+
+	for (auto actor = player->next; actor; actor = actor->next)
+	{
+		// The sprite tells if the force field is on, because a broken one flickers.
+		// Weaker than a lamp, in the color of the sprite.
+		if (actor->obclass == arc_barrierobj && actor->temp1 >= SPR_ELEC_ARC1 && actor->temp1 < SPR_ELEC_ARC4)
+		{
+			add_lamp(actor->tilex, actor->tiley, R3rVec3{0.26F, 0.31F, 0.36F});
+		}
+		else if (actor->obclass == post_barrierobj && actor->temp1 >= SPR_ELEC_POST1 && actor->temp1 < SPR_ELEC_POST4)
+		{
+			add_lamp(actor->tilex, actor->tiley, R3rVec3{0.2F, 0.23F, 0.7F});
+		}
+	}
+
+	// The renderer cannot send more than eight lights with each draw, and big levels can have too many.
+	// Nearest first, so that only the farthest ones get lost.
+	const auto get_distance = [](const R3rLamp& lamp)
+	{
+		return std::hypot(lamp.position[0] - player->x, lamp.position[1] - player->y);
+	};
+
+	std::sort(
+		lamps.begin(),
+		lamps.end(),
+		[&get_distance](const R3rLamp& lhs, const R3rLamp& rhs)
+		{
+			return get_distance(lhs) < get_distance(rhs);
+		});
 
 	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }

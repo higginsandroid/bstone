@@ -292,6 +292,19 @@ auto vid_3d_texture_anisotropy_cvar = bstone::CVar{
 	vid_3d_texture_anisotropy_cvar_min,
 	vid_3d_texture_anisotropy_cvar_max};
 
+// vid_ambient_light
+
+constexpr auto vid_ambient_light_cvar_name = bstone::StringView{"vid_ambient_light"};
+constexpr auto vid_ambient_light_cvar_default = 100;
+
+auto vid_ambient_light_cvar = bstone::CVar{
+	bstone::CVarInt32Tag{},
+	vid_ambient_light_cvar_name,
+	bstone::CVarFlags::archive,
+	vid_ambient_light_cvar_default,
+	0,
+	vid_max_ambient_light};
+
 // vid_filler_color_index
 
 constexpr auto vid_filler_color_index_cvar_name = bstone::StringView{"vid_filler_color_index"};
@@ -940,6 +953,7 @@ void vid_initialize_cvars(bstone::CVarMgr& cvar_mgr)
 	cvar_mgr.add(vid_3d_texture_image_filter_cvar);
 	cvar_mgr.add(vid_3d_texture_mipmap_filter_cvar);
 	cvar_mgr.add(vid_3d_texture_anisotropy_cvar);
+	cvar_mgr.add(vid_ambient_light_cvar);
 	cvar_mgr.add(vid_filler_color_index_cvar);
 	cvar_mgr.add(vid_external_textures_cvar);
 	cvar_mgr.add(vid_check_r3_api_call_for_errors_cvar);
@@ -2059,6 +2073,16 @@ int vid_cfg_get_3d_texture_anisotropy() noexcept
 void vid_cfg_set_3d_texture_anisotropy(int anisotropy)
 {
 	vid_3d_texture_anisotropy_cvar.set_int32(anisotropy);
+}
+
+int vid_cfg_get_ambient_light() noexcept
+{
+	return vid_ambient_light_cvar.get_int32();
+}
+
+void vid_cfg_set_ambient_light(int percent)
+{
+	vid_ambient_light_cvar.set_int32(percent);
 }
 
 bstone::R3rAaType vid_cfg_get_aa_type() noexcept

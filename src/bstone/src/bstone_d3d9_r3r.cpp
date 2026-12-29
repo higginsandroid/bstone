@@ -131,7 +131,6 @@ private:
 	bool is_device_lost_{};
 	DrawState draw_state_{};
 	std::vector<D3DLIGHT9> lamps_{};
-	std::size_t next_lamp_index_{};
 	bool are_lamps_sent_{true};
 
 private:
@@ -157,7 +156,7 @@ private:
 	D3DVIEWPORT9 make_d3d9_viewport() const;
 	void apply_transforms(const D3DVIEWPORT9& d3d9_viewport);
 	void apply_render_states();
-	void send_next_lamps();
+	void send_lamps(int min_vertex, int vertex_count, int first_index);
 	void apply_sampler_state();
 
 	static D3DBLEND map_blending_factor(R3rBlendingFactor factor);
@@ -440,7 +439,6 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 		lamps_.emplace_back(light);
 	}
 
-	next_lamp_index_ = 0;
 	are_lamps_sent_ = false;
 }
 
@@ -882,7 +880,6 @@ void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 	apply_transforms(d3d9_viewport);
 	apply_render_states();
 	apply_sampler_state();
-	send_next_lamps();
 
 	d3d9_r3r_ensure(device_->SetTexture(0, draw_state_.r2_texture->get_d3d9_texture()), "SetTexture");
 	d3d9_r3r_ensure(device_->SetVertexDeclaration(vertex_input.get_d3d9_declaration()), "SetVertexDeclaration");
@@ -894,6 +891,7 @@ void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 			static_cast<UINT>(vertex_input.get_stride())),
 		"SetStreamSource");
 	d3d9_r3r_ensure(device_->SetIndices(index_buffer.get_d3d9_index_buffer()), "SetIndices");
+	send_lamps(min_vertex, max_vertex - min_vertex + 1, first_index);
 	d3d9_r3r_ensure(
 		device_->DrawIndexedPrimitive(
 			D3DPT_TRIANGLELIST,
@@ -949,11 +947,12 @@ void D3d9R3rImpl::apply_transforms(const D3DVIEWPORT9& d3d9_viewport)
 	device_->SetTransform(D3DTS_PROJECTION, &projection_matrix);
 }
 
-void D3d9R3rImpl::send_next_lamps()
+void D3d9R3rImpl::send_lamps(int min_vertex, int vertex_count, int first_index)
 {
 	// Direct3D 9 allows eight lights at once, but RTX Remix collects the lights of all draws in a frame.
-	// So each 3D draw brings the next eight. Without RTX Remix they do nothing, because lighting is off.
-	constexpr DWORD max_lights = 8;
+	// So the first 3D draw brings eight, and extra draws before it bring the others.
+	// Without RTX Remix they do nothing, because lighting is off.
+	constexpr std::size_t max_lights = 8;
 	constexpr int perspective_44 = 15;
 
 	if (are_lamps_sent_ || draw_state_.projection_matrix[perspective_44] != 0.0F)
@@ -961,19 +960,42 @@ void D3d9R3rImpl::send_next_lamps()
 		return;
 	}
 
-	for (DWORD i = 0; i < max_lights; ++i)
-	{
-		const bool is_used = next_lamp_index_ < lamps_.size();
+	// An extra draw is one triangle of the current draw, far below the level.
+	const D3DMATRIX world_matrix = make_d3d9_matrix(draw_state_.model_matrix);
+	D3DMATRIX hidden_world_matrix = world_matrix;
+	hidden_world_matrix._43 -= 1000.0F;
 
-		if (is_used)
+	for (std::size_t first_lamp = 0; first_lamp == 0 || first_lamp < lamps_.size(); first_lamp += max_lights)
+	{
+		if (first_lamp > 0)
 		{
-			d3d9_r3r_ensure(device_->SetLight(i, &lamps_[next_lamp_index_++]), "SetLight");
+			device_->SetTransform(D3DTS_WORLD, &hidden_world_matrix);
+			d3d9_r3r_ensure(
+				device_->DrawIndexedPrimitive(
+					D3DPT_TRIANGLELIST,
+					0,
+					static_cast<UINT>(min_vertex),
+					static_cast<UINT>(vertex_count),
+					static_cast<UINT>(first_index),
+					1),
+				"DrawIndexedPrimitive");
 		}
 
-		d3d9_r3r_ensure(device_->LightEnable(i, is_used), "LightEnable");
+		for (std::size_t i = 0; i < max_lights; ++i)
+		{
+			const bool is_used = first_lamp + i < lamps_.size();
+
+			if (is_used)
+			{
+				d3d9_r3r_ensure(device_->SetLight(static_cast<DWORD>(i), &lamps_[first_lamp + i]), "SetLight");
+			}
+
+			d3d9_r3r_ensure(device_->LightEnable(static_cast<DWORD>(i), is_used), "LightEnable");
+		}
 	}
 
-	are_lamps_sent_ = next_lamp_index_ >= lamps_.size();
+	device_->SetTransform(D3DTS_WORLD, &world_matrix);
+	are_lamps_sent_ = true;
 }
 
 void D3d9R3rImpl::apply_render_states()

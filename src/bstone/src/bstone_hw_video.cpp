@@ -6764,6 +6764,25 @@ void HwVideo::set_lamps()
 			tile_y + 0.5F,
 			static_cast<float>(lamp_height * height_compensation_factor)};
 
+		// RTX Remix takes only one of the lights at the same position, so add them up.
+		const auto same_lamp = std::find_if(
+			lamps.begin(),
+			lamps.end(),
+			[&position](const R3rLamp& lamp)
+			{
+				return lamp.position == position;
+			});
+
+		if (same_lamp != lamps.end())
+		{
+			for (auto i = 0; i < 3; ++i)
+			{
+				same_lamp->color[i] += color[i];
+			}
+
+			return;
+		}
+
 		lamps.emplace_back(R3rLamp{position, color});
 	};
 
@@ -6795,21 +6814,6 @@ void HwVideo::set_lamps()
 			add_lamp(actor->tilex, actor->tiley, color);
 		}
 	}
-
-	// The renderer cannot send more than eight lights with each draw, and big levels can have too many.
-	// Nearest first, so that only the farthest ones get lost.
-	const auto get_distance = [](const R3rLamp& lamp)
-	{
-		return std::hypot(lamp.position[0] - player->x, lamp.position[1] - player->y);
-	};
-
-	std::sort(
-		lamps.begin(),
-		lamps.end(),
-		[&get_distance](const R3rLamp& lhs, const R3rLamp& rhs)
-		{
-			return get_distance(lhs) < get_distance(rhs);
-		});
 
 	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }

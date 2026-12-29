@@ -1803,6 +1803,11 @@ try {
 	param.position.x = sys::WindowOffset{vid_cfg_get_x()};
 	param.position.y = sys::WindowOffset{vid_cfg_get_y()};
 	param.fullscreen_mode = R3rUtils::get_fullscreen_mode_from_cvar();
+	// The Direct3D 9 device is always windowed, and the game hung with RTX Remix in exclusive fullscreen.
+	if (renderer_->get_type() == R3rType::d3d9 && param.fullscreen_mode == sys::WindowFullscreenType::exclusive)
+	{
+		param.fullscreen_mode = sys::WindowFullscreenType::fake;
+	}
 	param.display_mode.width = vid_cfg_get_width();
 	param.display_mode.height = vid_cfg_get_height();
 	param.display_mode.refresh_rate = vid_cfg_get_refresh_rate();

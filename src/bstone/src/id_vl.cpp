@@ -295,7 +295,7 @@ auto vid_3d_texture_anisotropy_cvar = bstone::CVar{
 // vid_ambient_light
 
 constexpr auto vid_ambient_light_cvar_name = bstone::StringView{"vid_ambient_light"};
-constexpr auto vid_ambient_light_cvar_default = 100;
+constexpr auto vid_ambient_light_cvar_default = 70;
 
 auto vid_ambient_light_cvar = bstone::CVar{
 	bstone::CVarInt32Tag{},

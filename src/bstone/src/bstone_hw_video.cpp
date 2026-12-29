@@ -989,6 +989,7 @@ private:
 	void build_view_matrix() noexcept;
 	void set_lamps();
 #ifdef _WIN32
+	void add_all_walls_and_doors();
 	void build_d3d9_view_matrix() noexcept;
 #endif
 	void build_projection_matrix() noexcept;
@@ -1086,6 +1087,10 @@ private:
 	void render_pushwalls();
 	void render_doors();
 
+	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
+	bool is_sprite_moved_by_matrix() const noexcept;
+	cgm::Mat4D make_sprite_model_matrix(const Sprite& sprite) const;
+	static cgm::Vec2D get_sprite_origin(const Sprite& sprite) noexcept;
 	void update_cloaked_actor(const Sprite& sprite);
 	static int calculate_actor_anim_rotation(const objtype& bs_actor);
 	int get_bs_actor_sprite_id(const objtype& bs_actor);
@@ -5896,6 +5901,48 @@ try {
 	door_draw_item_count_ = draw_side_index;
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+bool HwVideo::is_cloaked_actor(const Sprite& sprite) noexcept
+{
+	return
+		sprite.type == SpriteType::actor &&
+		(sprite.bs_object.actor->flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED;
+}
+
+bool HwVideo::is_sprite_moved_by_matrix() const noexcept
+{
+	// RTX Remix mixes up sprites whose vertices are rewritten each frame, and blurs them.
+	// So the Direct3D 9 renderer keeps the vertices fixed and moves each sprite by its own model matrix.
+#ifdef _WIN32
+	return renderer_->get_type() == R3rType::d3d9;
+#else
+	return false;
+#endif
+}
+
+cgm::Mat4D HwVideo::make_sprite_model_matrix(const Sprite& sprite) const
+{
+	const auto origin = get_sprite_origin(sprite);
+
+	// Turns the sprite from facing +X to facing the player.
+	const auto rotation = cgm::Mat4D{
+		-view_direction_[0], -view_direction_[1], 0.0, 0.0,
+		view_direction_[1], -view_direction_[0], 0.0, 0.0,
+		0.0, 0.0, 1.0, 0.0,
+		0.0, 0.0, 0.0, 1.0};
+
+	return cgm::translate(r3_matrix_model_, cgm::Vec3D{origin[0], origin[1], 0.0}) * rotation;
+}
+
+cgm::Vec2D HwVideo::get_sprite_origin(const Sprite& sprite) noexcept
+{
+	if (sprite.type == SpriteType::actor)
+	{
+		return cgm::Vec2D{sprite.x, sprite.y};
+	}
+
+	return cgm::Vec2D{static_cast<double>(sprite.tile_x) + 0.5, static_cast<double>(sprite.tile_y) + 0.5};
+}
+
 void HwVideo::update_cloaked_actor(const Sprite& sprite)
 try {
 	if (!sprite.flags.is_visible)
@@ -5908,9 +5955,7 @@ try {
 		return;
 	}
 
-	const auto& actor = *sprite.bs_object.actor;
-
-	const auto is_cloaked = ((actor.flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED);
+	const auto is_cloaked = is_cloaked_actor(sprite);
 
 	const auto vertex_color = (
 		is_cloaked
@@ -6063,25 +6108,10 @@ try {
 		}
 	}
 
-	auto sprite_origin = cgm::Vec2D{};
-
-	if (sprite.type == SpriteType::actor)
-	{
-		sprite_origin[0] = sprite.x;
-		sprite_origin[1] = sprite.y;
-	}
-	else
-	{
-		sprite_origin[0] = static_cast<double>(sprite.tile_x) + 0.5;
-		sprite_origin[1] = static_cast<double>(sprite.tile_y) + 0.5;
-	};
-
+	auto sprite_origin = get_sprite_origin(sprite);
 	auto direction = player_position_ - sprite_origin;
 
 	sprite.flags.is_visible = true;
-
-	auto bottom_left_vertex = sprite_origin;
-	auto bottom_right_vertex = sprite_origin;
 
 	const auto square_distance = cgm::dot(direction, direction);
 
@@ -6091,6 +6121,15 @@ try {
 	//
 	direction[0] = -view_direction_[0];
 	direction[1] = -view_direction_[1];
+
+	if (is_sprite_moved_by_matrix())
+	{
+		sprite_origin = cgm::Vec2D{};
+		direction = cgm::Vec2D{1.0, 0.0};
+	}
+
+	auto bottom_left_vertex = sprite_origin;
+	auto bottom_right_vertex = sprite_origin;
 
 	const auto perpendicular_dx = tile_half_dimension_d * direction[1];
 	const auto perpendicular_dy = tile_half_dimension_d * direction[0];
@@ -6275,6 +6314,8 @@ try {
 		command.is_enable = true;
 	}
 
+	const auto is_moved_by_matrix = is_sprite_moved_by_matrix();
+
 	using CurrentTextureId = ModValue<int>;
 
 	auto draw_index = 0;
@@ -6327,7 +6368,10 @@ try {
 				last_texture_id = texture_id;
 				last_lighting = lighting;
 			}
-			else if (last_texture_id == texture_id && last_lighting == lighting)
+			else if (
+				last_texture_id == texture_id &&
+				last_lighting == lighting &&
+				(draw_quad_count == 0 || !is_moved_by_matrix))
 			{
 				++draw_quad_count;
 				++draw_index;
@@ -6367,6 +6411,23 @@ try {
 				command.r2_texture = r2_texture;
 			}
 
+			if (is_moved_by_matrix)
+			{
+				const auto& sprite = *draw_items[draw_index - 1].sprite;
+
+				// Blended sprites are noisy in RTX Remix, so the renderer cuts out the solid ones.
+				{
+					auto& command = command_buffer->write_enable_blending();
+					command.is_enable = is_cloaked_actor(sprite);
+				}
+
+				{
+					auto& command = command_buffer->write_set_mat4_uniform();
+					command.var = model_mat_uniform_;
+					convert(make_sprite_model_matrix(sprite), command.value);
+				}
+			}
+
 			{
 				auto& command = command_buffer->write_set_vertex_input();
 				command.vertex_input = sprites_vi_.get();
@@ -6385,6 +6446,15 @@ try {
 				draw_index_offset_ += indices_per_sprite * draw_quad_count;
 			}
 		}
+	}
+
+	// Restore model matrix.
+	//
+	if (is_moved_by_matrix)
+	{
+		auto& command = command_buffer->write_set_mat4_uniform();
+		command.var = model_mat_uniform_;
+		convert(r3_matrix_model_, command.value);
 	}
 
 	// Enable depth write.
@@ -6472,8 +6542,8 @@ try {
 
 void HwVideo::set_lamps()
 {
-	// Just below the ceiling lamps. The sprites say nothing about where the bulb is.
-	constexpr auto lamp_height = 0.75;
+	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
+	constexpr auto lamp_height = 0.8;
 
 	auto lamps = std::vector<R3rVec3>{};
 
@@ -6488,7 +6558,7 @@ void HwVideo::set_lamps()
 			continue;
 		}
 
-		// Only what is drawn can cast a shadow, so skip the lamps behind closed doors.
+		// Skip the lamps behind closed doors, because their light stays there.
 		const auto area = GetAreaNumber(lamp->tilex, lamp->tiley);
 
 		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
@@ -6505,6 +6575,36 @@ void HwVideo::set_lamps()
 	renderer_->set_lamps(Span<const R3rVec3>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }
 
+#ifdef _WIN32
+void HwVideo::add_all_walls_and_doors()
+{
+	// RTX Remix needs what is out of view too, for shadows and reflections.
+	// Always adding everything in the same order also keeps the index buffers the same between frames.
+	walls_to_render_.clear();
+	pushwalls_to_render_.clear();
+	doors_to_render_.clear();
+
+	for (const auto& item : xy_wall_map_)
+	{
+		walls_to_render_.insert(item.first);
+	}
+
+	for (const auto& item : xy_pushwall_map_)
+	{
+		pushwalls_to_render_.insert(item.first);
+	}
+
+	for (const auto& item : xy_door_map_)
+	{
+		// The game does not draw blown up doors.
+		if (doorobjlist[item.second.bs_door_index].action != dr_jammed)
+		{
+			doors_to_render_.insert(item.first);
+		}
+	}
+}
+#endif
+
 void HwVideo::present_3d()
 try {
 	auto& command_buffer = r3_command_buffer_;
@@ -6519,6 +6619,12 @@ try {
 	const auto is_shading = (!gp_no_shading());
 
 	set_lamps();
+#ifdef _WIN32
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		add_all_walls_and_doors();
+	}
+#endif
 	update_3d_fade();
 
 	command_buffer->enable(true);

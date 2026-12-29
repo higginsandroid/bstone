@@ -8,6 +8,7 @@
 - [WINDOWS] Direct3D 9 renderer that uses only the fixed-function pipeline.
 - [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
 - [WINDOWS] Direct3D 9 renderer sends the lamps as lights for RTX Remix.
+- [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 
 ### Fixed
 - View snapping to whole degrees when turning (hardware renderers only).

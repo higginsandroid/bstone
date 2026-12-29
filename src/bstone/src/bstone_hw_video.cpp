@@ -1088,6 +1088,9 @@ private:
 	void render_doors();
 
 	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
+	bool is_sprite_moved_by_matrix() const noexcept;
+	cgm::Mat4D make_sprite_model_matrix(const Sprite& sprite) const;
+	static cgm::Vec2D get_sprite_origin(const Sprite& sprite) noexcept;
 	void update_cloaked_actor(const Sprite& sprite);
 	static int calculate_actor_anim_rotation(const objtype& bs_actor);
 	int get_bs_actor_sprite_id(const objtype& bs_actor);
@@ -5905,6 +5908,41 @@ bool HwVideo::is_cloaked_actor(const Sprite& sprite) noexcept
 		(sprite.bs_object.actor->flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED;
 }
 
+bool HwVideo::is_sprite_moved_by_matrix() const noexcept
+{
+	// RTX Remix mixes up sprites whose vertices are rewritten each frame, and blurs them.
+	// So the Direct3D 9 renderer keeps the vertices fixed and moves each sprite by its own model matrix.
+#ifdef _WIN32
+	return renderer_->get_type() == R3rType::d3d9;
+#else
+	return false;
+#endif
+}
+
+cgm::Mat4D HwVideo::make_sprite_model_matrix(const Sprite& sprite) const
+{
+	const auto origin = get_sprite_origin(sprite);
+
+	// Turns the sprite from facing +X to facing the player.
+	const auto rotation = cgm::Mat4D{
+		-view_direction_[0], -view_direction_[1], 0.0, 0.0,
+		view_direction_[1], -view_direction_[0], 0.0, 0.0,
+		0.0, 0.0, 1.0, 0.0,
+		0.0, 0.0, 0.0, 1.0};
+
+	return cgm::translate(r3_matrix_model_, cgm::Vec3D{origin[0], origin[1], 0.0}) * rotation;
+}
+
+cgm::Vec2D HwVideo::get_sprite_origin(const Sprite& sprite) noexcept
+{
+	if (sprite.type == SpriteType::actor)
+	{
+		return cgm::Vec2D{sprite.x, sprite.y};
+	}
+
+	return cgm::Vec2D{static_cast<double>(sprite.tile_x) + 0.5, static_cast<double>(sprite.tile_y) + 0.5};
+}
+
 void HwVideo::update_cloaked_actor(const Sprite& sprite)
 try {
 	if (!sprite.flags.is_visible)
@@ -6070,25 +6108,10 @@ try {
 		}
 	}
 
-	auto sprite_origin = cgm::Vec2D{};
-
-	if (sprite.type == SpriteType::actor)
-	{
-		sprite_origin[0] = sprite.x;
-		sprite_origin[1] = sprite.y;
-	}
-	else
-	{
-		sprite_origin[0] = static_cast<double>(sprite.tile_x) + 0.5;
-		sprite_origin[1] = static_cast<double>(sprite.tile_y) + 0.5;
-	};
-
+	auto sprite_origin = get_sprite_origin(sprite);
 	auto direction = player_position_ - sprite_origin;
 
 	sprite.flags.is_visible = true;
-
-	auto bottom_left_vertex = sprite_origin;
-	auto bottom_right_vertex = sprite_origin;
 
 	const auto square_distance = cgm::dot(direction, direction);
 
@@ -6098,6 +6121,15 @@ try {
 	//
 	direction[0] = -view_direction_[0];
 	direction[1] = -view_direction_[1];
+
+	if (is_sprite_moved_by_matrix())
+	{
+		sprite_origin = cgm::Vec2D{};
+		direction = cgm::Vec2D{1.0, 0.0};
+	}
+
+	auto bottom_left_vertex = sprite_origin;
+	auto bottom_right_vertex = sprite_origin;
 
 	const auto perpendicular_dx = tile_half_dimension_d * direction[1];
 	const auto perpendicular_dy = tile_half_dimension_d * direction[0];
@@ -6282,12 +6314,7 @@ try {
 		command.is_enable = true;
 	}
 
-	// Blended sprites flicker in RTX Remix, so the Direct3D 9 renderer cuts out the solid ones.
-#ifdef _WIN32
-	const auto is_cutout_supported = (renderer_->get_type() == R3rType::d3d9);
-#else
-	constexpr auto is_cutout_supported = false;
-#endif
+	const auto is_moved_by_matrix = is_sprite_moved_by_matrix();
 
 	using CurrentTextureId = ModValue<int>;
 
@@ -6301,7 +6328,6 @@ try {
 		auto is_first = true;
 		auto last_texture_id = 0;
 		auto last_lighting = 0;
-		auto last_is_cutout = false;
 
 		draw_quad_count = 0;
 
@@ -6336,16 +6362,16 @@ try {
 				}
 			}
 
-			const auto is_cutout = is_cutout_supported && !is_cloaked_actor(*draw_item.sprite);
-
 			if (is_first)
 			{
 				is_first = false;
 				last_texture_id = texture_id;
 				last_lighting = lighting;
-				last_is_cutout = is_cutout;
 			}
-			else if (last_texture_id == texture_id && last_lighting == lighting && last_is_cutout == is_cutout)
+			else if (
+				last_texture_id == texture_id &&
+				last_lighting == lighting &&
+				(draw_quad_count == 0 || !is_moved_by_matrix))
 			{
 				++draw_quad_count;
 				++draw_index;
@@ -6385,10 +6411,21 @@ try {
 				command.r2_texture = r2_texture;
 			}
 
-			if (is_cutout_supported)
+			if (is_moved_by_matrix)
 			{
-				auto& command = command_buffer->write_enable_blending();
-				command.is_enable = !last_is_cutout;
+				const auto& sprite = *draw_items[draw_index - 1].sprite;
+
+				// Blended sprites are noisy in RTX Remix, so the renderer cuts out the solid ones.
+				{
+					auto& command = command_buffer->write_enable_blending();
+					command.is_enable = is_cloaked_actor(sprite);
+				}
+
+				{
+					auto& command = command_buffer->write_set_mat4_uniform();
+					command.var = model_mat_uniform_;
+					convert(make_sprite_model_matrix(sprite), command.value);
+				}
 			}
 
 			{
@@ -6409,6 +6446,15 @@ try {
 				draw_index_offset_ += indices_per_sprite * draw_quad_count;
 			}
 		}
+	}
+
+	// Restore model matrix.
+	//
+	if (is_moved_by_matrix)
+	{
+		auto& command = command_buffer->write_set_mat4_uniform();
+		command.var = model_mat_uniform_;
+		convert(r3_matrix_model_, command.value);
 	}
 
 	// Enable depth write.

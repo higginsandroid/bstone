@@ -8,6 +8,7 @@
 - [WINDOWS] Direct3D 9 renderer that uses only the fixed-function pipeline.
 - [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
 - [WINDOWS] Direct3D 9 renderer sends the lamps as lights, tinted like their sprites, for RTX Remix.
+- [WINDOWS] Direct3D 9 renderer lights rooms without lamps, and the electric force fields, for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 
 ### Fixed

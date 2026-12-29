@@ -4823,7 +4823,7 @@ void draw_ambient_light_slider(
 	constexpr auto w = 38;
 	constexpr auto h = 5;
 	constexpr auto knob_w = 6;
-	const auto y = video_items.y + (mvl_ambient_light * video_items.y_spacing) + 1;
+	const auto y = video_items.y + (mvl_ambient_light * video_items.y_spacing);
 	const auto knob_x = x + (((w - knob_w) * vid_cfg_get_ambient_light()) / vid_max_ambient_light);
 	const auto outline_color = is_selected ? HIGHLIGHT_TEXT_COLOR : DEACTIAVED_TEXT_COLOR;
 	const auto knob_color = is_selected ? ENABLED_TEXT_COLOR : DISABLED_TEXT_COLOR;
@@ -4837,7 +4837,7 @@ void draw_video_descriptions(
 	std::int16_t which)
 {
 	const auto ambient_light_instruction =
-		"LIGHT IN ROOMS WITHOUT LAMPS: " + std::to_string(vid_cfg_get_ambient_light()) + "%";
+		"LIGHT IN ROOMS BESIDES LAMPS: " + std::to_string(vid_cfg_get_ambient_light()) + "%";
 
 	const char* instructions[] = {
 		"CHANGES THE VIDEO MODE",

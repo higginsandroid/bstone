@@ -646,6 +646,12 @@ Notes:
   Values: [`0`..`200`]  
   Default: `70`
 
+* `--vid_haze value`  
+  Sets strength of the haze in the rooms that are not offices, in percent.  
+  Applicable only for `d3d9` renderer with RTX Remix and its option `rtx.volumetrics.enableFogRemap` on.  
+  Values: [`0`..`200`]  
+  Default: `100`
+
 * `--vid_texture_upscale_filter filter`  
   Sets texturing upscale filter.  
   Applicable only for 3D-rendering.  

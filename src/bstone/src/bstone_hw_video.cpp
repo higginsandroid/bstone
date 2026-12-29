@@ -596,6 +596,8 @@ private:
 	int wall_last_xy_to_render_at_{};
 	XyWallMap xy_wall_map_{};
 	std::vector<R3rLamp> room_lights_{};
+	std::array<float, NUMAREAS> room_hazes_{};
+	float haze_density_{};
 	WallsToRenderList walls_to_render_{};
 
 	int wall_side_draw_item_count_{};
@@ -992,9 +994,22 @@ private:
 	static R3rVec3 get_effect_light_color(int sprite_id);
 	static R3rVec3 get_sprite_light_color(int sprite_id);
 	static bool is_lamp(const statobj_t& bs_static);
-	static float get_room_light_strength(int area);
+
+	// Faces of the walls around a room.
+	struct RoomWallCounts
+	{
+		int office;
+		int metal;
+		int brick;
+		int alien;
+	};
+
+	static RoomWallCounts count_room_walls(int area);
+	static float get_room_light_strength(const RoomWallCounts& counts);
+	static float get_room_haze_density(const RoomWallCounts& counts);
 	void build_room_lights();
 	void set_lamps();
+	void set_haze();
 #ifdef _WIN32
 	void add_all_walls_and_doors();
 	void build_d3d9_view_matrix() noexcept;
@@ -6711,26 +6726,23 @@ bool HwVideo::is_lamp(const statobj_t& bs_static)
 		bs_static.shapenum != SPR_STAT_51;
 }
 
-float HwVideo::get_room_light_strength(int area)
+HwVideo::RoomWallCounts HwVideo::count_room_walls(int area)
 {
-	// As a part of a lamp's light.
-	constexpr auto bare_strength = 0.24F;
-	constexpr auto office_strength = 0.6F;
-
 	// Walls of Aliens of Gold, by what their pictures show.
 	// Left out are the ones that say nothing about the room, like switches and elevator parts.
 	static const auto office_walls = std::unordered_set<int>{
 		11, 12, 16, 19, 20, 33, 34, 38, 39, 41, 42, 43, 44, 51, 52, 53, 58, 59, 60, 61, 62, 63};
-	static const auto bare_walls = std::unordered_set<int>{
-		1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 23, 29, 30, 31, 35, 36, 37, 40, 46, 48, 49, 50, 54, 55, 56};
+	static const auto metal_walls = std::unordered_set<int>{
+		1, 2, 6, 9, 10, 14, 29, 30, 31, 35, 36, 37, 40, 46, 48, 49, 50};
+	static const auto brick_walls = std::unordered_set<int>{3, 4, 5, 7, 8, 23};
+	static const auto alien_walls = std::unordered_set<int>{54, 55, 56};
+
+	auto counts = RoomWallCounts{};
 
 	if (!get_assets_info().is_aog())
 	{
-		return bare_strength;
+		return counts;
 	}
-
-	auto office_count = 0;
-	auto bare_count = 0;
 
 	for (auto y = 1; y < MAPSIZE - 1; ++y)
 	{
@@ -6745,16 +6757,51 @@ float HwVideo::get_room_light_strength(int area)
 			{
 				if ((tile & 0x80) == 0) // Not a door.
 				{
-					office_count += static_cast<int>(office_walls.count(tile & tilemap_wall_mask));
-					bare_count += static_cast<int>(bare_walls.count(tile & tilemap_wall_mask));
+					const auto wall = tile & tilemap_wall_mask;
+					counts.office += static_cast<int>(office_walls.count(wall));
+					counts.metal += static_cast<int>(metal_walls.count(wall));
+					counts.brick += static_cast<int>(brick_walls.count(wall));
+					counts.alien += static_cast<int>(alien_walls.count(wall));
 				}
 			}
 		}
 	}
 
-	const auto count = office_count + bare_count;
-	const auto office_share = count > 0 ? static_cast<float>(office_count) / count : 0.0F;
+	return counts;
+}
+
+float HwVideo::get_room_light_strength(const RoomWallCounts& counts)
+{
+	// As a part of a lamp's light.
+	constexpr auto bare_strength = 0.24F;
+	constexpr auto office_strength = 0.6F;
+
+	const auto count = counts.office + counts.metal + counts.brick + counts.alien;
+	const auto office_share = count > 0 ? static_cast<float>(counts.office) / count : 0.0F;
 	return bare_strength + (office_strength - bare_strength) * office_share;
+}
+
+float HwVideo::get_room_haze_density(const RoomWallCounts& counts)
+{
+	// Per tile. The offices are clean, and the alien growth is damp.
+	constexpr auto metal_density = 0.004F;
+	constexpr auto brick_density = 0.012F;
+	constexpr auto alien_density = 0.03F;
+
+	const auto count = counts.office + counts.metal + counts.brick + counts.alien;
+
+	if (count == 0)
+	{
+		return 0.0F;
+	}
+
+	// The growth usually covers only a part of a room.
+	if (counts.alien * 4 >= count)
+	{
+		return alien_density;
+	}
+
+	return (counts.metal * metal_density + counts.brick * brick_density + counts.alien * alien_density) / count;
 }
 
 void HwVideo::build_room_lights()
@@ -6773,6 +6820,8 @@ void HwVideo::build_room_lights()
 	auto lights = std::vector<Light>{};
 
 	room_lights_.clear();
+	room_hazes_.fill(0.0F);
+	haze_density_ = -1.0F; // Do not fade in from the previous level.
 	auto strengths = std::unordered_map<int, float>{};
 
 	// The places farthest from walls go first, to put the lights in the middle of the rooms.
@@ -6818,7 +6867,13 @@ void HwVideo::build_room_lights()
 
 				if (strengths.count(area) == 0)
 				{
-					strengths[area] = get_room_light_strength(area);
+					const auto wall_counts = count_room_walls(area);
+					strengths[area] = get_room_light_strength(wall_counts);
+
+					if (area >= 0 && area < NUMAREAS)
+					{
+						room_hazes_[area] = get_room_haze_density(wall_counts);
+					}
 				}
 
 				const auto strength = strengths[area];
@@ -6916,6 +6971,22 @@ void HwVideo::set_lamps()
 	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }
 
+void HwVideo::set_haze()
+{
+	// RTX Remix has one haze for the whole view, so take the one of the player's room, and fade between rooms.
+	constexpr auto fade_tics = 100.0F;
+
+	const auto room_density = player->areanumber < NUMAREAS ? room_hazes_[player->areanumber] : 0.0F;
+
+	if (haze_density_ < 0.0F)
+	{
+		haze_density_ = room_density;
+	}
+
+	haze_density_ += (room_density - haze_density_) * std::min(tics / fade_tics, 1.0F);
+	renderer_->set_haze(haze_density_ * vid_cfg_get_haze() / 100.0F);
+}
+
 #ifdef _WIN32
 void HwVideo::add_all_walls_and_doors()
 {
@@ -6960,6 +7031,7 @@ try {
 	const auto is_shading = (!gp_no_shading());
 
 	set_lamps();
+	set_haze();
 #ifdef _WIN32
 	if (renderer_->get_type() == R3rType::d3d9)
 	{

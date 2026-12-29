@@ -305,6 +305,19 @@ auto vid_ambient_light_cvar = bstone::CVar{
 	0,
 	vid_max_ambient_light};
 
+// vid_haze
+
+constexpr auto vid_haze_cvar_name = bstone::StringView{"vid_haze"};
+constexpr auto vid_haze_cvar_default = 100;
+
+auto vid_haze_cvar = bstone::CVar{
+	bstone::CVarInt32Tag{},
+	vid_haze_cvar_name,
+	bstone::CVarFlags::archive,
+	vid_haze_cvar_default,
+	0,
+	vid_max_haze};
+
 // vid_filler_color_index
 
 constexpr auto vid_filler_color_index_cvar_name = bstone::StringView{"vid_filler_color_index"};
@@ -954,6 +967,7 @@ void vid_initialize_cvars(bstone::CVarMgr& cvar_mgr)
 	cvar_mgr.add(vid_3d_texture_mipmap_filter_cvar);
 	cvar_mgr.add(vid_3d_texture_anisotropy_cvar);
 	cvar_mgr.add(vid_ambient_light_cvar);
+	cvar_mgr.add(vid_haze_cvar);
 	cvar_mgr.add(vid_filler_color_index_cvar);
 	cvar_mgr.add(vid_external_textures_cvar);
 	cvar_mgr.add(vid_check_r3_api_call_for_errors_cvar);
@@ -2084,6 +2098,16 @@ int vid_cfg_get_ambient_light() noexcept
 void vid_cfg_set_ambient_light(int percent)
 {
 	vid_ambient_light_cvar.set_int32(percent);
+}
+
+int vid_cfg_get_haze() noexcept
+{
+	return vid_haze_cvar.get_int32();
+}
+
+void vid_cfg_set_haze(int percent)
+{
+	vid_haze_cvar.set_int32(percent);
 }
 
 bstone::R3rAaType vid_cfg_get_aa_type() noexcept

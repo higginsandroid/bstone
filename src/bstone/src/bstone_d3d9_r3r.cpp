@@ -85,6 +85,7 @@ private:
 	R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) override;
 
 	void do_set_lamps(Span<const R3rLamp> lamps) override;
+	void do_set_haze(float density) override;
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
 
@@ -132,6 +133,7 @@ private:
 	DrawState draw_state_{};
 	std::vector<D3DLIGHT9> lamps_{};
 	bool are_lamps_sent_{true};
+	float haze_density_{};
 
 private:
 	void initialize_window();
@@ -442,6 +444,11 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 	are_lamps_sent_ = false;
 }
 
+void D3d9R3rImpl::do_set_haze(float density)
+{
+	haze_density_ = density;
+}
+
 void D3d9R3rImpl::do_submit_commands(Span<R3rCmdBuffer*> command_buffers)
 {
 	if (!restore_lost_device())
@@ -648,6 +655,8 @@ void D3d9R3rImpl::set_default_device_state()
 {
 	device_->SetRenderState(D3DRS_LIGHTING, FALSE);
 	device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
+	device_->SetRenderState(D3DRS_FOGVERTEXMODE, D3DFOG_EXP);
+	device_->SetRenderState(D3DRS_FOGEND, bit_cast<DWORD>(1000.0F)); // Else RTX Remix takes the fog for water.
 	device_->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	device_->SetRenderState(D3DRS_SHADEMODE, D3DSHADE_GOURAUD);
 	device_->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATEREQUAL);
@@ -965,20 +974,25 @@ void D3d9R3rImpl::send_lamps(int min_vertex, int vertex_count, int first_index)
 	D3DMATRIX hidden_world_matrix = world_matrix;
 	hidden_world_matrix._43 -= 1000.0F;
 
+	const auto draw_hidden_triangle = [&]()
+	{
+		device_->SetTransform(D3DTS_WORLD, &hidden_world_matrix);
+		d3d9_r3r_ensure(
+			device_->DrawIndexedPrimitive(
+				D3DPT_TRIANGLELIST,
+				0,
+				static_cast<UINT>(min_vertex),
+				static_cast<UINT>(vertex_count),
+				static_cast<UINT>(first_index),
+				1),
+			"DrawIndexedPrimitive");
+	};
+
 	for (std::size_t first_lamp = 0; first_lamp == 0 || first_lamp < lamps_.size(); first_lamp += max_lights)
 	{
 		if (first_lamp > 0)
 		{
-			device_->SetTransform(D3DTS_WORLD, &hidden_world_matrix);
-			d3d9_r3r_ensure(
-				device_->DrawIndexedPrimitive(
-					D3DPT_TRIANGLELIST,
-					0,
-					static_cast<UINT>(min_vertex),
-					static_cast<UINT>(vertex_count),
-					static_cast<UINT>(first_index),
-					1),
-				"DrawIndexedPrimitive");
+			draw_hidden_triangle();
 		}
 
 		for (std::size_t i = 0; i < max_lights; ++i)
@@ -992,6 +1006,16 @@ void D3d9R3rImpl::send_lamps(int min_vertex, int vertex_count, int first_index)
 
 			d3d9_r3r_ensure(device_->LightEnable(static_cast<DWORD>(i), is_used), "LightEnable");
 		}
+	}
+
+	// RTX Remix turns the first fog of a frame into haze for the whole frame.
+	// Only a hidden draw has it, so without RTX Remix nothing changes.
+	if (haze_density_ > 0.0F)
+	{
+		device_->SetRenderState(D3DRS_FOGENABLE, TRUE);
+		device_->SetRenderState(D3DRS_FOGDENSITY, bit_cast<DWORD>(haze_density_));
+		draw_hidden_triangle();
+		device_->SetRenderState(D3DRS_FOGENABLE, FALSE);
 	}
 
 	device_->SetTransform(D3DTS_WORLD, &world_matrix);

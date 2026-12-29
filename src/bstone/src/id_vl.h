@@ -382,6 +382,11 @@ constexpr auto vid_max_ambient_light = 200;
 int vid_cfg_get_ambient_light() noexcept; // In percent.
 void vid_cfg_set_ambient_light(int percent);
 
+constexpr auto vid_max_haze = 200;
+
+int vid_cfg_get_haze() noexcept; // In percent.
+void vid_cfg_set_haze(int percent);
+
 bstone::R3rAaType vid_cfg_get_aa_type() noexcept;
 void vid_cfg_set_aa_type(bstone::R3rAaType aa_type);
 

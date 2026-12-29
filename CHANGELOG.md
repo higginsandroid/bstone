@@ -9,6 +9,7 @@
 - [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
 - [WINDOWS] Direct3D 9 renderer sends the lamps as lights, tinted like their sprites, for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer adds ambient light to the rooms, and lights the electric force fields, the emergency lights and the flickering lamps, for RTX Remix.
+- [WINDOWS] Direct3D 9 renderer sends lights for shots, explosions and glowing enemies, for RTX Remix.
 - New cvar 'vid_ambient_light' and a slider for it in the video settings.
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 

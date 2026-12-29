@@ -84,7 +84,7 @@ private:
 	R3rShaderUPtr do_create_shader(const R3rShaderInitParam& param) override;
 	R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) override;
 
-	void do_set_lamps(Span<const R3rVec3> positions) override;
+	void do_set_lamps(Span<const R3rLamp> lamps) override;
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
 
@@ -406,7 +406,7 @@ R3rShaderStageUPtr D3d9R3rImpl::do_create_shader_stage(const R3rShaderStageInitP
 	return make_d3d9_r3r_shader_stage(param);
 }
 
-void D3d9R3rImpl::do_set_lamps(Span<const R3rVec3> positions)
+void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 {
 	// A lamp shines evenly downward, because a light in all directions burns out the ceiling.
 	// A weaker light near the floor shines upward. It stands in for the light which a real room sends back,
@@ -416,11 +416,14 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rVec3> positions)
 
 	lamps_.clear();
 
-	for (const R3rVec3& position : positions)
+	for (const R3rLamp& lamp : lamps)
 	{
+		const R3rVec3& position = lamp.position;
+		const R3rVec3& color = lamp.color;
+
 		D3DLIGHT9 light{};
 		light.Type = D3DLIGHT_SPOT;
-		light.Diffuse = D3DCOLORVALUE{1.0F, 1.0F, 1.0F, 1.0F};
+		light.Diffuse = D3DCOLORVALUE{color[0], color[1], color[2], 1.0F};
 		light.Position = D3DVECTOR{position[0], position[1], position[2]};
 		light.Direction = D3DVECTOR{0.0F, 0.0F, -1.0F};
 		light.Range = 100.0F; // Longer than the map's diagonal.
@@ -429,7 +432,9 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rVec3> positions)
 		light.Theta = 2.94F; // Softens only the edge.
 		lamps_.emplace_back(light);
 
-		light.Diffuse = D3DCOLORVALUE{up_brightness, up_brightness, up_brightness, 1.0F};
+		light.Diffuse.r *= up_brightness;
+		light.Diffuse.g *= up_brightness;
+		light.Diffuse.b *= up_brightness;
 		light.Position.z = up_height;
 		light.Direction.z = 1.0F;
 		lamps_.emplace_back(light);

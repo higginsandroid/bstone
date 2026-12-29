@@ -987,6 +987,7 @@ private:
 	void build_bs_to_ren_matrix();
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
+	static R3rVec3 get_lamp_color(int sprite_id) noexcept;
 	void set_lamps();
 #ifdef _WIN32
 	void add_all_walls_and_doors();
@@ -6540,12 +6541,33 @@ try {
 	texture_mgr_->update_solid_1x1(HwTextureMgrSolid1x1Id::fade_3d, rgba_8);
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
+{
+	// Halfway between white and the color of the lamp in the sprite, and as bright as white.
+	if (sprite_id == SPR_STAT_3) // Orange floor lamp.
+	{
+		return R3rVec3{1.23F, 0.96F, 0.75F};
+	}
+
+	if (sprite_id == SPR_STAT_14) // Teal ceiling lamp.
+	{
+		return R3rVec3{0.68F, 1.09F, 1.06F};
+	}
+
+	if (sprite_id == SPR_STAT_20) // Yellow ceiling light.
+	{
+		return R3rVec3{1.01F, 1.03F, 0.68F};
+	}
+
+	return R3rVec3{1.0F, 1.0F, 1.0F};
+}
+
 void HwVideo::set_lamps()
 {
 	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
 	constexpr auto lamp_height = 0.8;
 
-	auto lamps = std::vector<R3rVec3>{};
+	auto lamps = std::vector<R3rLamp>{};
 
 	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
 	{
@@ -6566,13 +6588,15 @@ void HwVideo::set_lamps()
 			continue;
 		}
 
-		lamps.emplace_back(R3rVec3{
+		const auto position = R3rVec3{
 			lamp->tilex + 0.5F,
 			lamp->tiley + 0.5F,
-			static_cast<float>(lamp_height * height_compensation_factor)});
+			static_cast<float>(lamp_height * height_compensation_factor)};
+
+		lamps.emplace_back(R3rLamp{position, get_lamp_color(lamp->shapenum)});
 	}
 
-	renderer_->set_lamps(Span<const R3rVec3>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
+	renderer_->set_lamps(Span<const R3rLamp>{lamps.data(), static_cast<std::intptr_t>(lamps.size())});
 }
 
 #ifdef _WIN32

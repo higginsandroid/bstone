@@ -883,6 +883,9 @@ Add option `--cheats` to enable these keys.
 * [stb_image / stb_image_write](http://github.com/nothings/stb)  
   See file `src/lib/stb/LICENSE` for license information.
 
+* [RTX Remix API](https://github.com/NVIDIAGameWorks/dxvk-remix)  
+  See file `src/lib/remix/LICENSE` for license information.
+
 * [xBRZ](http://sourceforge.net/projects/xbrz/)  
   See directory `src/lib/xbrz` for license information (`License.txt`) and essential changes made for the port (`bstone_changelog.txt`).
 

@@ -6784,9 +6784,9 @@ float HwVideo::get_room_light_strength(const RoomWallCounts& counts)
 float HwVideo::get_room_haze_density(const RoomWallCounts& counts)
 {
 	// Per tile. The offices are clean, and the alien growth is damp.
-	constexpr auto metal_density = 0.004F;
-	constexpr auto brick_density = 0.012F;
-	constexpr auto alien_density = 0.03F;
+	constexpr auto metal_density = 0.003F;
+	constexpr auto brick_density = 0.008F;
+	constexpr auto alien_density = 0.021F;
 
 	const auto count = counts.office + counts.metal + counts.brick + counts.alien;
 
@@ -6880,7 +6880,8 @@ void HwVideo::build_room_lights()
 
 				room_lights_.emplace_back(R3rLamp{
 					R3rVec3{x + 0.5F, y + 0.5F, static_cast<float>(light_height * height_compensation_factor)},
-					R3rVec3{strength, strength, strength}});
+					R3rVec3{strength, strength, strength},
+					true});
 			}
 		}
 	}
@@ -6893,7 +6894,7 @@ void HwVideo::set_lamps()
 
 	auto lamps = std::vector<R3rLamp>{};
 
-	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color)
+	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, bool is_ambient = false)
 	{
 		// Skip the lamps behind closed doors, because their light stays there.
 		const auto area = GetAreaNumber(static_cast<int>(x), static_cast<int>(y));
@@ -6912,9 +6913,9 @@ void HwVideo::set_lamps()
 		const auto same_lamp = std::find_if(
 			lamps.begin(),
 			lamps.end(),
-			[&position](const R3rLamp& lamp)
+			[&position, is_ambient](const R3rLamp& lamp)
 			{
-				return lamp.position == position;
+				return lamp.position == position && lamp.is_ambient == is_ambient;
 			});
 
 		if (same_lamp != lamps.end())
@@ -6927,7 +6928,7 @@ void HwVideo::set_lamps()
 			return;
 		}
 
-		lamps.emplace_back(R3rLamp{position, color});
+		lamps.emplace_back(R3rLamp{position, color, is_ambient});
 	};
 
 	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
@@ -6946,7 +6947,8 @@ void HwVideo::set_lamps()
 		add_lamp(
 			light.position[0],
 			light.position[1],
-			R3rVec3{strength, strength, strength});
+			R3rVec3{strength, strength, strength},
+			light.is_ambient);
 	}
 
 	for (auto actor = player->next; actor; actor = actor->next)

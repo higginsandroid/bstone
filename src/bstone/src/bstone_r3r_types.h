@@ -25,6 +25,7 @@ struct R3rLamp
 {
 	R3rVec3 position; // In the world.
 	R3rVec3 color; // Linear RGB. White is all ones.
+	bool is_ambient; // Has no source to see, so it must not glow in haze.
 };
 
 // ==========================================================================

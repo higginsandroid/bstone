@@ -6913,12 +6913,13 @@ void HwVideo::set_lamps()
 			static_cast<float>(lamp_height * height_compensation_factor)};
 
 		// RTX Remix takes only one of the lights at the same position, so add them up.
+		// But keep the fixed lights apart from the moving ones, because they are sent in another way.
 		const auto same_lamp = std::find_if(
 			lamps.begin(),
 			lamps.end(),
 			[&position, haze_glow](const R3rLamp& lamp)
 			{
-				return lamp.position == position && lamp.haze_glow == haze_glow;
+				return lamp.position == position && (lamp.haze_glow < 1.0F) == (haze_glow < 1.0F);
 			});
 
 		if (same_lamp != lamps.end())
@@ -6927,6 +6928,8 @@ void HwVideo::set_lamps()
 			{
 				same_lamp->color[i] += color[i];
 			}
+
+			same_lamp->haze_glow = std::max(same_lamp->haze_glow, haze_glow);
 
 			return;
 		}

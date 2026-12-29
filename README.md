@@ -640,6 +640,12 @@ Notes:
   Values: [`1`..`16`]  
   Default: `1`
 
+* `--vid_ambient_light value`  
+  Sets strength of the light in rooms without lamps, in percent.  
+  Applicable only for `d3d9` renderer with RTX Remix.  
+  Values: [`0`..`200`]  
+  Default: `100`
+
 * `--vid_texture_upscale_filter filter`  
   Sets texturing upscale filter.  
   Applicable only for 3D-rendering.  

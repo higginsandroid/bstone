@@ -6579,8 +6579,8 @@ bool HwVideo::is_lamp(const statobj_t& bs_static) noexcept
 float HwVideo::get_room_light_strength(int area)
 {
 	// As a part of a lamp's light.
-	constexpr auto bare_strength = 0.08F;
-	constexpr auto office_strength = 0.3F;
+	constexpr auto bare_strength = 0.24F;
+	constexpr auto office_strength = 0.6F;
 
 	// Walls of Aliens of Gold, by what their pictures show.
 	// Left out are the ones that say nothing about the room, like switches and elevator parts.
@@ -6737,9 +6737,15 @@ void HwVideo::set_lamps()
 		}
 	}
 
+	const auto room_light_scale = vid_cfg_get_ambient_light() / 100.0F;
+
 	for (const auto& light : room_lights_)
 	{
-		add_lamp(static_cast<int>(light.position[0]), static_cast<int>(light.position[1]), light.color);
+		const auto strength = light.color[0] * room_light_scale;
+		add_lamp(
+			static_cast<int>(light.position[0]),
+			static_cast<int>(light.position[1]),
+			R3rVec3{strength, strength, strength});
 	}
 
 	for (auto actor = player->next; actor; actor = actor->next)

@@ -377,6 +377,11 @@ void vid_cfg_set_3d_texture_mipmap_filter(bstone::R3rFilterType filter);
 int vid_cfg_get_3d_texture_anisotropy() noexcept;
 void vid_cfg_set_3d_texture_anisotropy(int anisotropy);
 
+constexpr auto vid_max_ambient_light = 200;
+
+int vid_cfg_get_ambient_light() noexcept; // In percent.
+void vid_cfg_set_ambient_light(int percent);
+
 bstone::R3rAaType vid_cfg_get_aa_type() noexcept;
 void vid_cfg_set_aa_type(bstone::R3rAaType aa_type);
 

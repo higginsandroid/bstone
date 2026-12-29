@@ -644,7 +644,7 @@ Notes:
   Sets strength of the light that rooms have besides their lamps, in percent.  
   Applicable only for `d3d9` renderer with RTX Remix.  
   Values: [`0`..`200`]  
-  Default: `100`
+  Default: `70`
 
 * `--vid_texture_upscale_filter filter`  
   Sets texturing upscale filter.  

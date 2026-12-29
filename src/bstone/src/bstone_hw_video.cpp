@@ -989,7 +989,8 @@ private:
 	void build_model_matrix() noexcept;
 	void build_view_matrix() noexcept;
 	static R3rVec3 get_lamp_color(int sprite_id) noexcept;
-	static bool is_lamp(const statobj_t& bs_static) noexcept;
+	static R3rVec3 get_actor_light_color(const objtype& bs_actor);
+	static bool is_lamp(const statobj_t& bs_static);
 	static float get_room_light_strength(int area);
 	void build_room_lights();
 	void set_lamps();
@@ -6564,15 +6565,60 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 		return R3rVec3{1.01F, 1.03F, 0.68F};
 	}
 
+	if (sprite_id == SPR_STAT_47) // Peach ceiling lamp.
+	{
+		return R3rVec3{1.07F, 0.99F, 0.93F};
+	}
+
 	return R3rVec3{1.0F, 1.0F, 1.0F};
 }
 
-bool HwVideo::is_lamp(const statobj_t& bs_static) noexcept
+R3rVec3 HwVideo::get_actor_light_color(const objtype& bs_actor)
+{
+	// The sprite tells if the light is on, because these lights flash or flicker.
+	const auto sprite_id = bs_actor.state->shapenum + ((bs_actor.flags & FL_OFFSET_STATES) != 0 ? bs_actor.temp1 : 0);
+
+	// Force fields. Weaker than a lamp, in the color of the sprite.
+	if (sprite_id >= SPR_ELEC_ARC1 && sprite_id < SPR_ELEC_ARC4)
+	{
+		return R3rVec3{0.26F, 0.31F, 0.36F};
+	}
+
+	if (sprite_id >= SPR_ELEC_POST1 && sprite_id < SPR_ELEC_POST4)
+	{
+		return R3rVec3{0.2F, 0.23F, 0.7F};
+	}
+
+	if (sprite_id == SPR_SECURITY_ALERT) // Red emergency light.
+	{
+		return R3rVec3{1.0F, 0.09F, 0.15F};
+	}
+
+	// Flickering ceiling lamps. Each next sprite is darker.
+	constexpr float flicker_strengths[] = {1.0F, 0.6F, 0.3F, 0.15F};
+	auto flicker_index = -1;
+
+	if (sprite_id >= SPR_DECO_ARC_1 && sprite_id <= SPR_DECO_ARC_3)
+	{
+		flicker_index = sprite_id - SPR_DECO_ARC_1;
+	}
+	else if (get_assets_info().is_aog() && sprite_id >= SPR_STEAM_PIPE && sprite_id < SPR_PIPE_STEAM_4)
+	{
+		// The steam pipe looks like a lamp in Aliens of Gold. Its last sprite is off.
+		flicker_index = sprite_id - SPR_STEAM_PIPE;
+	}
+
+	const auto strength = flicker_index >= 0 ? flicker_strengths[flicker_index] : 0.0F;
+	return R3rVec3{strength, strength, strength};
+}
+
+bool HwVideo::is_lamp(const statobj_t& bs_static)
 {
 	// The video game machine and the bonus are bright too, but they are not lamps.
+	// In Aliens of Gold the first one looks like a ceiling lamp.
 	return bs_static.shapenum != -1 &&
 		bs_static.lighting == LAMP_ON_SHADING &&
-		bs_static.shapenum != SPR_STAT_47 &&
+		(bs_static.shapenum != SPR_STAT_47 || get_assets_info().is_aog()) &&
 		bs_static.shapenum != SPR_STAT_51;
 }
 
@@ -6742,15 +6788,11 @@ void HwVideo::set_lamps()
 
 	for (auto actor = player->next; actor; actor = actor->next)
 	{
-		// The sprite tells if the force field is on, because a broken one flickers.
-		// Weaker than a lamp, in the color of the sprite.
-		if (actor->obclass == arc_barrierobj && actor->temp1 >= SPR_ELEC_ARC1 && actor->temp1 < SPR_ELEC_ARC4)
+		const auto color = get_actor_light_color(*actor);
+
+		if (color[0] > 0.0F)
 		{
-			add_lamp(actor->tilex, actor->tiley, R3rVec3{0.26F, 0.31F, 0.36F});
-		}
-		else if (actor->obclass == post_barrierobj && actor->temp1 >= SPR_ELEC_POST1 && actor->temp1 < SPR_ELEC_POST4)
-		{
-			add_lamp(actor->tilex, actor->tiley, R3rVec3{0.2F, 0.23F, 0.7F});
+			add_lamp(actor->tilex, actor->tiley, color);
 		}
 	}
 

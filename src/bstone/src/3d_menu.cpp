@@ -5113,6 +5113,16 @@ const std::string& menu_video_mode_renderer_type_get_string(
 	}
 }
 
+// The Direct3D 9 renderer uses fake fullscreen for both fullscreen modes.
+bool menu_video_mode_has_one_fullscreen_mode()
+{
+#ifdef _WIN32
+	return menu_video_mode_cfg_.renderer_type == bstone::RendererType::d3d9;
+#else
+	return false;
+#endif
+}
+
 const std::string& menu_video_mode_get_window_mode_string(WindowMode window_mode)
 {
 	static const std::string& windowed_string = "WINDOWED";
@@ -5124,7 +5134,8 @@ const std::string& menu_video_mode_get_window_mode_string(WindowMode window_mode
 		default:
 		case WindowMode::windowed: return windowed_string;
 		case WindowMode::fullscreen: return fullscreen_string;
-		case WindowMode::fake_fullscreen: return fake_fullscreen_string;
+		case WindowMode::fake_fullscreen:
+			return menu_video_mode_has_one_fullscreen_mode() ? fullscreen_string : fake_fullscreen_string;
 	}
 }
 
@@ -5429,7 +5440,13 @@ void video_menu_mode_display_mode_carousel(
 
 void video_menu_mode_window_mode_carousel(int item_index, bool is_left, bool is_right)
 {
-	if (is_left)
+	if (menu_video_mode_has_one_fullscreen_mode())
+	{
+		menu_video_mode_cfg_.window_mode = menu_video_mode_cfg_.window_mode == WindowMode::windowed ?
+			WindowMode::fake_fullscreen :
+			WindowMode::windowed;
+	}
+	else if (is_left)
 	{
 		switch (menu_video_mode_cfg_.window_mode)
 		{

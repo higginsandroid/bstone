@@ -150,6 +150,7 @@ private:
 	bool are_lamps_sent_{true};
 #ifdef _WIN64
 	remixapi_Interface remix_{}; // Empty without RTX Remix.
+	int remix_dust_opacity_{-1}; // In percent.
 	std::vector<FixedLight> fixed_lights_{};
 	std::vector<FixedLight> sent_fixed_lights_{}; // In this frame.
 	std::vector<FixedLight> last_fixed_lights_{}; // In the last frame.
@@ -494,6 +495,18 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 void D3d9R3rImpl::do_set_haze(float density)
 {
 	haze_density_ = density;
+
+#ifdef _WIN64
+	// The dust of RTX Remix doesn't depend on the haze, so fade it along. The clean rooms have none.
+	constexpr float percent_per_density = 14000.0F; // Tripled opacity in the thickest haze.
+	const int dust_opacity = static_cast<int>(density * percent_per_density);
+
+	if (remix_.SetConfigVariable != nullptr && dust_opacity != remix_dust_opacity_)
+	{
+		remix_dust_opacity_ = dust_opacity;
+		remix_.SetConfigVariable("rtx.dust.opacity", std::to_string(dust_opacity / 100.0F).c_str());
+	}
+#endif
 }
 
 void D3d9R3rImpl::do_submit_commands(Span<R3rCmdBuffer*> command_buffers)

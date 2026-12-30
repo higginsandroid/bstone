@@ -15,7 +15,7 @@
 - [WINDOWS] Direct3D 9 renderer sends the lamps and the ambient light through the API of RTX Remix, which can dim their glow in haze.
 - New cvar 'vid_haze' and a slider for it in the video settings.
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
-- [WINDOWS] Direct3D 9 renderer lays puddles, slime and floor grates flat on the floor (Aliens of Gold only).
+- [WINDOWS] Direct3D 9 renderer lays puddles, also those under dripping vents, slime and floor grates flat on the floor (Aliens of Gold only).
 - [WINDOWS] Direct3D 9 renderer adds real glass to the glass orbs, and real water to the liquid alien, which bend the view behind them with RTX Remix (Aliens of Gold only).
 
 ### Changed

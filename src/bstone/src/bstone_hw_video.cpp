@@ -182,20 +182,19 @@ private:
 	static constexpr auto indices_per_door = 2 * indices_per_door_half;
 	static constexpr auto indices_per_door_side = 2 * indices_per_door;
 
-	static constexpr auto max_sprites = MAXSTATS + MAXACTORS;
+	static constexpr auto max_sprites = MAXSTATS + (2 * MAXACTORS); // Each actor can be a dripping vent with a puddle.
 
 	static constexpr auto vertices_per_sprite = 4;
 	static constexpr auto indices_per_sprite = 6;
 
 	static constexpr auto max_statics_vertices = MAXSTATS * vertices_per_sprite;
 	static constexpr auto max_actors_vertices = MAXACTORS * vertices_per_sprite;
-	static constexpr auto max_sprites_vertices = max_statics_vertices + max_actors_vertices;
+	static constexpr auto max_sprites_vertices = max_sprites * vertices_per_sprite;
 	static constexpr auto statics_base_vertex_index = 0;
 	static constexpr auto actors_base_vertex_index = max_statics_vertices;
+	static constexpr auto drip_puddles_base_vertex_index = actors_base_vertex_index + max_actors_vertices;
 
-	static constexpr auto max_statics_indices = MAXSTATS * indices_per_sprite;
-	static constexpr auto max_actor_indices = MAXACTORS * indices_per_sprite;
-	static constexpr auto max_sprites_indices = max_statics_indices + max_actor_indices;
+	static constexpr auto max_sprites_indices = max_sprites * indices_per_sprite;
 
 	static constexpr auto cloaked_actor_alpha_u8 = std::uint8_t{0x50};
 
@@ -398,6 +397,7 @@ private:
 		using Value = unsigned char;
 
 		Value is_visible : 1;
+		Value is_drip_puddle : 1; // The floor part of a dripping vent.
 	};
 
 	struct Sprite
@@ -650,6 +650,7 @@ private:
 
 	using ActorsToReposition = std::vector<Sprite>;
 	Sprites actors_{};
+	Sprites drip_puddles_{}; // By actor.
 
 	int sprites_draw_count_{};
 	ActorsToRenderList actors_to_render_{};
@@ -1116,6 +1117,7 @@ private:
 
 	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
 	bool is_sprite_moved_by_matrix() const noexcept;
+	bool is_dripping_vent(const Sprite& sprite) const noexcept;
 	bool is_sprite_on_floor(const Sprite& sprite) const noexcept;
 	cgm::Mat4D make_sprite_model_matrix(const Sprite& sprite) const;
 	static cgm::Vec2D get_sprite_origin(const Sprite& sprite) noexcept;
@@ -5955,9 +5957,27 @@ bool HwVideo::is_sprite_moved_by_matrix() const noexcept
 #endif
 }
 
+// Their pictures show the vent at the ceiling, the falling drop and the puddle.
+bool HwVideo::is_dripping_vent(const Sprite& sprite) const noexcept
+{
+	const auto id = sprite.bs_sprite_id;
+
+	return
+		is_sprite_moved_by_matrix() &&
+		get_assets_info().is_aog() &&
+		(
+			(id >= SPR_BLOOD_DRIP1 && id <= SPR_BLOOD_DRIP4) ||
+			(id >= SPR_WATER_DRIP1 && id <= SPR_WATER_DRIP4));
+}
+
 // Puddles and the like lie on the floor, so that they reflect in RTX Remix.
 bool HwVideo::is_sprite_on_floor(const Sprite& sprite) const noexcept
 {
+	if (sprite.flags.is_drip_puddle != 0)
+	{
+		return true;
+	}
+
 	const auto id = sprite.bs_sprite_id;
 
 	return
@@ -6199,7 +6219,10 @@ try {
 	}
 
 	// A sprite on the floor uses only the lowest rows of its picture. The others are empty.
-	const auto height = is_sprite_on_floor(sprite) ? static_cast<float>(floor_sprite_height) : tile_dimension_f;
+	const auto top = is_sprite_on_floor(sprite) ? static_cast<float>(floor_sprite_height) : tile_dimension_f;
+
+	// The floor part of a dripping vent is a separate sprite.
+	const auto bottom = is_dripping_vent(sprite) && sprite.flags.is_drip_puddle == 0 ? static_cast<float>(floor_sprite_height) : 0.0F;
 
 	auto bottom_left_vertex = sprite_origin;
 	auto bottom_right_vertex = sprite_origin;
@@ -6224,8 +6247,9 @@ try {
 		{
 			static_cast<float>(bottom_left_vertex[0]),
 			static_cast<float>(bottom_left_vertex[1]),
-			0.0F
+			bottom
 		};
+		vertex.uv = VertexTextureCoordinates{0.0F, bottom / tile_dimension_f};
 	}
 
 	// Bottom-right.
@@ -6236,8 +6260,9 @@ try {
 		{
 			static_cast<float>(bottom_right_vertex[0]),
 			static_cast<float>(bottom_right_vertex[1]),
-			0.0F
+			bottom
 		};
+		vertex.uv = VertexTextureCoordinates{1.0F, bottom / tile_dimension_f};
 	}
 
 	// Top-right.
@@ -6248,9 +6273,9 @@ try {
 		{
 			static_cast<float>(bottom_right_vertex[0]),
 			static_cast<float>(bottom_right_vertex[1]),
-			height
+			top
 		};
-		vertex.uv = VertexTextureCoordinates{1.0F, height / tile_dimension_f};
+		vertex.uv = VertexTextureCoordinates{1.0F, top / tile_dimension_f};
 	}
 
 	// Top-left.
@@ -6261,9 +6286,9 @@ try {
 		{
 			static_cast<float>(bottom_left_vertex[0]),
 			static_cast<float>(bottom_left_vertex[1]),
-			height
+			top
 		};
-		vertex.uv = VertexTextureCoordinates{0.0F, height / tile_dimension_f};
+		vertex.uv = VertexTextureCoordinates{0.0F, top / tile_dimension_f};
 	}
 
 	update_cloaked_actor(sprite);
@@ -6329,6 +6354,21 @@ try {
 
 		min_vertex_index = std::min(actor.vertex_index, min_vertex_index);
 		max_vertex_index = std::max(actor.vertex_index, max_vertex_index);
+
+		if (is_dripping_vent(actor))
+		{
+			auto& puddle = drip_puddles_[bs_actor_index];
+			puddle = actor;
+			puddle.flags.is_drip_puddle = true;
+			map_sprite(SpriteType::actor, drip_puddles_base_vertex_index + (bs_actor_index * vertices_per_sprite), puddle);
+			orient_sprite(puddle);
+
+			auto& puddle_draw_item = draw_items[draw_sprite_index++];
+			puddle_draw_item.texture_id = puddle.bs_sprite_id;
+			puddle_draw_item.sprite = &puddle;
+
+			max_vertex_index = std::max(puddle.vertex_index, max_vertex_index);
+		}
 	}
 
 	if (draw_sprite_index == 0)
@@ -8908,6 +8948,7 @@ try {
 void HwVideo::initialize_actors()
 try {
 	actors_.resize(MAXACTORS);
+	drip_puddles_.resize(MAXACTORS);
 
 	actors_to_render_.clear();
 	actors_to_render_.reserve(MAXACTORS);
@@ -8934,6 +8975,7 @@ void HwVideo::uninitialize_statics() noexcept
 void HwVideo::uninitialize_actors() noexcept
 {
 	actors_.clear();
+	drip_puddles_.clear();
 }
 
 void HwVideo::uninitialize_sprites() noexcept

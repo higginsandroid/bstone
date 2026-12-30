@@ -99,6 +99,8 @@ public:
 	void set_lamps(Span<const R3rLamp> lamps);
 	// Haze to fill the next submitted 3D scene with. The light fades by exp(-density) per tile.
 	void set_haze(float density);
+	// Glass and water to add to the next submitted 3D scene.
+	void set_glass(Span<const R3rGlass> glass);
 	void submit_commands(Span<R3rCmdBuffer*> command_buffers);
 	void wait_for_device();
 
@@ -134,9 +136,10 @@ private:
 	virtual R3rShaderUPtr do_create_shader(const R3rShaderInitParam& param) = 0;
 	virtual R3rShaderStageUPtr do_create_shader_stage(const R3rShaderStageInitParam& param) = 0;
 
-	// Only Direct3D 9 passes lamps and haze on. The other renderers have neither.
+	// Only Direct3D 9 passes these on. The other renderers have none of them.
 	virtual void do_set_lamps(Span<const R3rLamp> lamps);
 	virtual void do_set_haze(float density);
+	virtual void do_set_glass(Span<const R3rGlass> glass);
 	virtual void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) = 0;
 	virtual void do_wait_for_device() = 0;
 };

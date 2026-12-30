@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
 
 #include <array>
 #include <memory>
+#include "bstone_span.h"
 #include "bstone_string_view.h"
 #include "bstone_sys_color.h"
 
@@ -27,6 +28,15 @@ struct R3rLamp
 	R3rVec3 color; // Linear RGB. White is all ones.
 	float haze_glow; // How much it glows in haze, from 0 to 1. A light with less than 1 must not move.
 	bool is_all_around; // Shines in all directions, not only downward like a ceiling lamp.
+};
+
+// A see-through shape which bends the view, made of round slices.
+struct R3rGlass
+{
+	int id; // Tells the shapes apart. The slices and the material belong to it.
+	bool is_water; // Otherwise glass.
+	R3rMat4 model_matrix;
+	Span<const R3rVec3> slices; // Center (Y), radius and height (Z) of each, from the lowest to the highest.
 };
 
 // ==========================================================================

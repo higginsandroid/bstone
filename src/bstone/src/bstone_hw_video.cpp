@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "bstone_exception.h"
 #include "bstone_exception_utils.h"
 #include "bstone_single_pool_resource.h"
+#include "bstone_sprite_cache.h"
 
 #include "bstone_cgm_mat.h"
 #include "bstone_cgm_clip_space.h"
@@ -597,6 +598,7 @@ private:
 	int wall_last_xy_to_render_at_{};
 	XyWallMap xy_wall_map_{};
 	std::vector<R3rLamp> room_lights_{};
+	std::unordered_map<int, std::vector<R3rVec3>> glass_slices_{}; // By sprite.
 	std::array<float, NUMAREAS> room_hazes_{};
 	float haze_density_{};
 	WallsToRenderList walls_to_render_{};
@@ -1011,6 +1013,8 @@ private:
 	void build_room_lights();
 	void set_lamps();
 	void set_haze();
+	void set_glass();
+	std::vector<R3rVec3> make_glass_slices(int sprite_id, bool is_water) const;
 #ifdef _WIN32
 	void add_all_walls_and_doors();
 	void build_d3d9_view_matrix() noexcept;
@@ -7068,6 +7072,137 @@ void HwVideo::set_haze()
 	renderer_->set_haze(haze_density_ * vid_cfg_get_haze() / 100.0F);
 }
 
+std::vector<R3rVec3> HwVideo::make_glass_slices(int sprite_id, bool is_water) const
+{
+	const auto picture = vid_sprite_cache.cache(sprite_id);
+	const auto width = picture->get_width();
+	const auto height = picture->get_height();
+	const auto to_y = [&picture](float column) { return 0.5F - ((picture->get_left() + column) / bstone::Sprite::dimension); };
+	const auto to_z = [&picture](float row) { return 1.0F - ((picture->get_top() + row) / bstone::Sprite::dimension); };
+
+	auto slices = std::vector<R3rVec3>{};
+
+	if (!is_water)
+	{
+		// A ball as large as the picture.
+		constexpr auto slice_count = 25;
+
+		for (auto i = 0; i < slice_count; ++i)
+		{
+			const auto angle = static_cast<float>(math::pi()) * ((static_cast<float>(i) / (slice_count - 1)) - 0.5F);
+
+			slices.emplace_back(R3rVec3{
+				to_y(0.5F * width),
+				0.5F * width / bstone::Sprite::dimension * std::max(std::cos(angle), 0.0F),
+				to_z(0.5F * height * (1.0F - std::sin(angle)))});
+		}
+
+		return slices;
+	}
+
+	// Fills each row between its first and last pixel, because only the outline and some drops are drawn.
+	auto centers = std::vector<float>(height, 0.5F * width);
+	auto radiuses = std::vector<float>(height, 0.0F);
+
+	for (auto row = 0; row < height; ++row)
+	{
+		auto first = width;
+		auto last = -1;
+
+		for (auto column = 0; column < width; ++column)
+		{
+			if (picture->get_column(column)[row] >= 0)
+			{
+				first = std::min(first, column);
+				last = column;
+			}
+		}
+
+		if (last >= 0)
+		{
+			centers[row] = 0.5F * (first + last + 1);
+			radiuses[row] = 0.5F * (last + 1 - first);
+		}
+	}
+
+	// Smooths the edges, and closes the shape at both ends.
+	constexpr auto blur = 2;
+
+	for (auto row = height + blur; row >= -blur - 1; --row)
+	{
+		auto center = 0.0F;
+		auto radius = 0.0F;
+
+		for (auto i = row - blur; i <= row + blur; ++i)
+		{
+			center += centers[bstone::clamp(i, 0, height - 1)];
+			radius += i >= 0 && i < height ? radiuses[i] : 0.0F;
+		}
+
+		constexpr auto count = 2 * blur + 1;
+		slices.emplace_back(R3rVec3{to_y(center / count), radius / (count * bstone::Sprite::dimension), to_z(row + 0.5F)});
+	}
+
+	return slices;
+}
+
+void HwVideo::set_glass()
+{
+	if (!is_sprite_moved_by_matrix() || !get_assets_info().is_aog())
+	{
+		return;
+	}
+
+	auto glass = std::vector<R3rGlass>{};
+
+	const auto add_glass = [this, &glass](const Sprite& sprite, bool is_water)
+	{
+		auto& slices = glass_slices_[sprite.bs_sprite_id];
+
+		if (slices.empty())
+		{
+			slices = make_glass_slices(sprite.bs_sprite_id, is_water);
+		}
+
+		auto item = R3rGlass{};
+		item.id = sprite.bs_sprite_id;
+		item.is_water = is_water;
+		convert(make_sprite_model_matrix(sprite), item.model_matrix);
+		item.slices = Span<const R3rVec3>{slices.data(), static_cast<std::intptr_t>(slices.size())};
+		glass.emplace_back(item);
+	};
+
+	for (auto object = statobjlist.data(); object != laststatobj; ++object)
+	{
+		if (object->shapenum == SPR_STAT_51) // Glass orb.
+		{
+			auto sprite = Sprite{};
+			sprite.type = SpriteType::stat;
+			sprite.tile_x = object->tilex;
+			sprite.tile_y = object->tiley;
+			sprite.bs_sprite_id = object->shapenum;
+			add_glass(sprite, false);
+		}
+	}
+
+	for (auto actor = player->next; actor; actor = actor->next)
+	{
+		const auto sprite_id = actor->state->shapenum + ((actor->flags & FL_OFFSET_STATES) != 0 ? actor->temp1 : 0);
+
+		if (sprite_id >= SPR_LIQUID_R1 && sprite_id <= SPR_LIQUID_DIE_4) // Liquid alien, except as a puddle.
+		{
+			auto sprite = Sprite{};
+			sprite.type = SpriteType::actor;
+			sprite.x = actor->x;
+			sprite.y = actor->y;
+			sprite.bs_sprite_id = sprite_id;
+			add_glass(sprite, true);
+		}
+	}
+
+	renderer_->set_glass(Span<const R3rGlass>{glass.data(), static_cast<std::intptr_t>(glass.size())});
+}
+
 #ifdef _WIN32
 void HwVideo::add_all_walls_and_doors()
 {
@@ -7302,6 +7437,7 @@ try {
 	// Draw statics and actors.
 	//
 	render_sprites();
+	set_glass();
 
 	// Disable back-face culling.
 	//

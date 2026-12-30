@@ -127,6 +127,13 @@ void R3r::set_haze(float density)
 
 void R3r::do_set_haze(float) {}
 
+void R3r::set_glass(Span<const R3rGlass> glass)
+{
+	do_set_glass(glass);
+}
+
+void R3r::do_set_glass(Span<const R3rGlass>) {}
+
 void R3r::submit_commands(Span<R3rCmdBuffer*> command_buffers)
 try {
 	return do_submit_commands(command_buffers);

@@ -16,6 +16,7 @@
 - New cvar 'vid_haze' and a slider for it in the video settings.
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer lays puddles, slime and floor grates flat on the floor (Aliens of Gold only).
+- [WINDOWS] Direct3D 9 renderer adds real glass to the glass orbs, and real water to the liquid alien, which bend the view behind them with RTX Remix (Aliens of Gold only).
 
 ### Changed
 - Default key to take a screenshot is <kbd>Home</kbd> now.

@@ -4755,7 +4755,7 @@ void HwVideo::build_player_weapon_projection_matrix() noexcept
 		case R3rType::d3d9:
 			player_weapon_projection_matrix_ = make_d3d9_ortho_matrix(
 				vid_layout_.screen_viewport_width,
-				vid_layout_.screen_viewport_height);
+				vid_layout_.screen_height - vid_layout_.screen_top_filler_height - vid_layout_.screen_bottom_filler_height);
 			break;
 #endif
 #ifndef NDEBUG
@@ -7305,6 +7305,21 @@ try {
 			command.value = shading_mode_;
 		}
 	}
+
+#ifdef _WIN32
+	// RTX Remix also fills the margins between the view and the HUD,
+	// so the player's weapon and the fade have to reach the HUD.
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		auto& viewport = command_buffer->write_set_viewport().viewport;
+		viewport.x = vid_layout_.screen_viewport_left_width;
+		viewport.y = vid_layout_.window_viewport_bottom_height + vid_layout_.screen_bottom_filler_height;
+		viewport.width = vid_layout_.screen_viewport_width;
+		viewport.height = vid_layout_.screen_height - vid_layout_.screen_top_filler_height - vid_layout_.screen_bottom_filler_height;
+		viewport.min_depth = 0.0F;
+		viewport.max_depth = 1.0F;
+	}
+#endif
 
 	// Draw player's weapon.
 	//

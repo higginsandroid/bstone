@@ -26,6 +26,7 @@
 - View jumping after a dialog closes if the mouse was moved while it was open.
 - Crash when taking a screenshot in fullscreen, if the configured window size is smaller than the desktop (hardware renderers only).
 - [WINDOWS] Direct3D 9 renderer hanging in fullscreen with RTX Remix. It always uses fake fullscreen now, and the menu shows one fullscreen mode.
+- [WINDOWS] Direct3D 9 renderer leaving a gap between the player's weapon and the status bar with RTX Remix.
 
 
 ## [1.3.4] - 2026-05-27

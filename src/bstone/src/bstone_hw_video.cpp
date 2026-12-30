@@ -6649,6 +6649,7 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 
 	constexpr auto fire = R3rVec3{1.0F, 0.65F, 0.4F};
 	constexpr auto flash = R3rVec3{1.0F, 0.7F, 0.45F};
+	constexpr auto red_flash = R3rVec3{1.0F, 0.45F, 0.4F};
 	constexpr auto electricity = R3rVec3{0.8F, 0.88F, 1.0F};
 	constexpr auto blue = R3rVec3{0.5F, 0.5F, 1.0F};
 	constexpr auto pale_green = R3rVec3{0.8F, 1.0F, 0.5F};
@@ -6667,6 +6668,7 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 		{SPR_GRENADE_EXPLODE1, fire, {0.4F, 1.0F, 1.5F, 0.7F, 0.2F}},
 		{SPR_EXPLOSION_1, fire, {0.3F, 1.0F, 1.5F, 0.9F, 0.15F}},
 		{SPR_ELEC_SHOT1, electricity, {0.4F, 0.4F, 0.3F, 0.3F}},
+		{SPR_SPIT2_1, blue, {0.3F, 0.3F, 0.3F, 0.25F, 0.15F, 0.05F}},
 		{SPR_SPIT3_1, fire, {0.3F, 0.3F, 0.3F, 0.3F, 0.2F, 0.1F}},
 		{SPR_BOSS1_PROJ1, green, {0.3F, 0.3F, 0.3F, 0.4F, 0.6F, 0.6F}},
 
@@ -6677,6 +6679,8 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 		{SPR_OFC_SHOOT3, flash, {0.5F}},
 		{SPR_GOLD_SHOOT3, flash, {0.5F}},
 		{SPR_GENETIC_SHOOT3, flash, {0.5F}},
+		{SPR_MUTHUM1_SWING2, red_flash, {0.6F, 0.6F}},
+		{SPR_GURNEY_MUT_SWING3, flash, {0.5F}},
 		{SPR_TERROT_FIRE_1, flash, {0.6F, 0.6F}},
 		{SPR_BOSS2_SWING2, blue, {0.3F, 0.6F}},
 		{SPR_BOSS3_SWING2, flash, {0.4F, 0.6F}},
@@ -6697,6 +6701,7 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 			0.4F, 0.6F, 0.65F, 0.65F, 0.6F, 0.5F, 0.4F, 0.45F, // Explodes.
 			0.5F, 0.6F, 0.55F}}, // Burns on.
 		{SPR_VITAL_OUCH, fire, {0.2F}},
+		{SPR_MUTHUM1_DIE1, fire, {0.5F, 1.0F, 0.9F, 0.3F}},
 		{SPR_TERROT_DIE_1, fire, {0.3F, 0.6F, 0.3F}},
 		{SPR_GOLD_WARP1, flash, {0.2F, 0.3F, 0.4F, 0.3F, 0.1F}},
 	};

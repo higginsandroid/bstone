@@ -650,6 +650,7 @@ Notes:
   Sets strength of the haze in the rooms that are not offices, in percent.  
   Applicable only for `d3d9` renderer with RTX Remix and its option `rtx.volumetrics.enableFogRemap` on.  
   Set the option `rtx.volumetrics.froxelMaxDistanceMeters` to `60`, or the haze lights up only near the player.  
+  With the option `rtx.dust.enable` on, fine dust floats in the haze. Set the other `rtx.dust` options to suit a world where a tile is one unit.  
   Values: [`0`..`200`]  
   Default: `100`
 

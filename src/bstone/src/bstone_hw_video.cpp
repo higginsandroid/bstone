@@ -159,6 +159,7 @@ private:
 	static constexpr auto tile_half_dimension = tile_dimension<T> / static_cast<T>(2);
 
 	static constexpr auto tile_half_dimension_d = tile_half_dimension<double>;
+	static constexpr auto floor_sprite_height = 10.0 / 64.0; // Rows with a picture in the sprites that lie on the floor.
 
 	static constexpr auto vertices_per_triangle = 3;
 	static constexpr auto triangles_per_quad = 2;
@@ -1111,6 +1112,7 @@ private:
 
 	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
 	bool is_sprite_moved_by_matrix() const noexcept;
+	bool is_sprite_on_floor(const Sprite& sprite) const noexcept;
 	cgm::Mat4D make_sprite_model_matrix(const Sprite& sprite) const;
 	static cgm::Vec2D get_sprite_origin(const Sprite& sprite) noexcept;
 	void update_cloaked_actor(const Sprite& sprite);
@@ -5949,9 +5951,43 @@ bool HwVideo::is_sprite_moved_by_matrix() const noexcept
 #endif
 }
 
+// Puddles and the like lie on the floor, so that they reflect in RTX Remix.
+bool HwVideo::is_sprite_on_floor(const Sprite& sprite) const noexcept
+{
+	const auto id = sprite.bs_sprite_id;
+
+	return
+		is_sprite_moved_by_matrix() &&
+		get_assets_info().is_aog() && // Planet Strike's pictures haven't been checked.
+		(
+			id == SPR_STAT_0 || // Water.
+			id == SPR_STAT_6 || // Blood.
+			id == SPR_STAT_7 || // Yellow puddle.
+			id == SPR_GRATE ||
+			(id >= SPR_GREEN_OOZE1 && id <= SPR_GREEN_OOZE3) ||
+			(id >= SPR_BLACK_OOZE1 && id <= SPR_BLACK_OOZE3) ||
+			id == SPR_LIQUID_DEAD);
+}
+
 cgm::Mat4D HwVideo::make_sprite_model_matrix(const Sprite& sprite) const
 {
 	const auto origin = get_sprite_origin(sprite);
+
+	if (is_sprite_on_floor(sprite))
+	{
+		// The pictures show the floor from a low angle. Stretched like this, the round grate is round.
+		constexpr auto stretch = 5.75;
+		constexpr auto height = 0.01; // Above the floor.
+
+		// Lays the sprite down with its front up. It doesn't turn with the player.
+		const auto lay_down = cgm::Mat4D{
+			0.0, 0.0, 1.0, 0.0,
+			0.0, 1.0, 0.0, 0.0,
+			-stretch, 0.0, 0.0, 0.0,
+			0.5 * floor_sprite_height * stretch, 0.0, height, 1.0};
+
+		return cgm::translate(r3_matrix_model_, cgm::Vec3D{origin[0], origin[1], 0.0}) * lay_down;
+	}
 
 	// Turns the sprite from facing +X to facing the player.
 	const auto rotation = cgm::Mat4D{
@@ -6158,6 +6194,9 @@ try {
 		direction = cgm::Vec2D{1.0, 0.0};
 	}
 
+	// A sprite on the floor uses only the lowest rows of its picture. The others are empty.
+	const auto height = is_sprite_on_floor(sprite) ? static_cast<float>(floor_sprite_height) : tile_dimension_f;
+
 	auto bottom_left_vertex = sprite_origin;
 	auto bottom_right_vertex = sprite_origin;
 
@@ -6205,8 +6244,9 @@ try {
 		{
 			static_cast<float>(bottom_right_vertex[0]),
 			static_cast<float>(bottom_right_vertex[1]),
-			tile_dimension_f
+			height
 		};
+		vertex.uv = VertexTextureCoordinates{1.0F, height / tile_dimension_f};
 	}
 
 	// Top-left.
@@ -6217,8 +6257,9 @@ try {
 		{
 			static_cast<float>(bottom_left_vertex[0]),
 			static_cast<float>(bottom_left_vertex[1]),
-			tile_dimension_f
+			height
 		};
+		vertex.uv = VertexTextureCoordinates{0.0F, height / tile_dimension_f};
 	}
 
 	update_cloaked_actor(sprite);

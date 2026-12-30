@@ -544,14 +544,17 @@ void D3d9R3rImpl::do_set_glass(Span<const R3rGlass> glass)
 
 	for (const R3rGlass& item : glass)
 	{
-		remixapi_MeshHandle& mesh = glass_meshes_[item.id];
-
-		if (mesh == nullptr)
+		if (glass_meshes_.find(item.id) == glass_meshes_.cend())
 		{
-			mesh = create_glass_mesh(item);
+			glass_meshes_[item.id] = create_glass_mesh(item);
 		}
 
-		glass_.emplace_back(GlassInstance{mesh, item.model_matrix});
+		const remixapi_MeshHandle mesh = glass_meshes_[item.id];
+
+		if (mesh != nullptr)
+		{
+			glass_.emplace_back(GlassInstance{mesh, item.model_matrix});
+		}
 	}
 }
 #endif
@@ -746,10 +749,10 @@ remixapi_MaterialHandle D3d9R3rImpl::create_glass_material(bool is_water)
 
 remixapi_MeshHandle D3d9R3rImpl::create_glass_mesh(const R3rGlass& glass)
 {
-	constexpr int segment_count = 48;
-	constexpr float pi = 3.14159265F;
-	constexpr float water_flatness = 0.35F; // A round body of water would turn the view behind it around.
-	constexpr float water_ripple = 0.08F;
+	static constexpr int segment_count = 48;
+	static constexpr float pi = 3.14159265F;
+	static constexpr float water_flatness = 0.35F; // A round body of water would turn the view behind it around.
+	static constexpr float water_ripple = 0.08F;
 
 	const int ring_count = static_cast<int>(glass.slices.get_size());
 
@@ -832,7 +835,13 @@ remixapi_MeshHandle D3d9R3rImpl::create_glass_mesh(const R3rGlass& glass)
 	info.surfaces_count = 1;
 
 	remixapi_MeshHandle handle{};
-	remix_.CreateMesh(&info, &handle);
+
+	if (surface.material == nullptr || remix_.CreateMesh(&info, &handle) != REMIXAPI_ERROR_CODE_SUCCESS)
+	{
+		logger_.log_warning("[D3D9] Failed to create a glass shape for RTX Remix.");
+		return nullptr;
+	}
+
 	return handle;
 }
 

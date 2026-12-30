@@ -6640,6 +6640,11 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 {
 	// Shots, explosions and glowing enemies of Aliens of Gold.
+	if (!get_assets_info().is_aog())
+	{
+		return R3rVec3{};
+	}
+
 	struct Effect
 	{
 		int first_sprite_id;
@@ -6759,7 +6764,7 @@ R3rVec3 HwVideo::get_sprite_light_color(int sprite_id)
 		return R3rVec3{strength, strength, strength};
 	}
 
-	return get_assets_info().is_aog() ? get_effect_light_color(sprite_id) : R3rVec3{};
+	return R3rVec3{};
 }
 
 bool HwVideo::is_lamp(const statobj_t& bs_static)
@@ -6927,7 +6932,8 @@ void HwVideo::build_room_lights()
 				room_lights_.emplace_back(R3rLamp{
 					R3rVec3{x + 0.5F, y + 0.5F, static_cast<float>(light_height * height_compensation_factor)},
 					R3rVec3{strength, strength, strength},
-					0.0F}); // There is nothing to see that could glow.
+					0.0F, // There is nothing to see that could glow.
+					false});
 			}
 		}
 	}
@@ -6943,7 +6949,11 @@ void HwVideo::set_lamps()
 
 	auto lamps = std::vector<R3rLamp>{};
 
-	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, float haze_glow = 1.0F)
+	// At the height of a gun, and in front of the sprite. Inside the sprite, the light burns out the face.
+	static constexpr auto effect_height = 0.5;
+	static constexpr auto max_effect_offset = 0.5;
+
+	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, float haze_glow = 1.0F, bool is_effect = false)
 	{
 		// Skip the lamps behind closed doors, because their light stays there.
 		const auto area = GetAreaNumber(static_cast<int>(x), static_cast<int>(y));
@@ -6953,10 +6963,20 @@ void HwVideo::set_lamps()
 			return;
 		}
 
+		if (is_effect)
+		{
+			const auto dx = player->x - x;
+			const auto dy = player->y - y;
+			const auto distance = std::sqrt((dx * dx) + (dy * dy));
+			const auto scale = max_effect_offset / std::max(distance, 2.0 * max_effect_offset); // At most halfway.
+			x += dx * scale;
+			y += dy * scale;
+		}
+
 		const auto position = R3rVec3{
 			static_cast<float>(x),
 			static_cast<float>(y),
-			static_cast<float>(lamp_height * height_compensation_factor)};
+			static_cast<float>((is_effect ? effect_height : lamp_height) * height_compensation_factor)};
 
 		// RTX Remix takes only one of the lights at the same position, so add them up.
 		// But keep the fixed lights apart from the moving ones, because they are sent in another way.
@@ -6980,7 +7000,7 @@ void HwVideo::set_lamps()
 			return;
 		}
 
-		lamps.emplace_back(R3rLamp{position, color, haze_glow});
+		lamps.emplace_back(R3rLamp{position, color, haze_glow, is_effect});
 	};
 
 	for (auto lamp = statobjlist.data(); lamp != laststatobj; ++lamp)
@@ -7013,9 +7033,16 @@ void HwVideo::set_lamps()
 		{
 			add_lamp(actor->x, actor->y, color);
 		}
+
+		const auto effect_color = get_effect_light_color(sprite_id);
+
+		if (effect_color[0] > 0.0F)
+		{
+			add_lamp(actor->x, actor->y, effect_color, 1.0F, true);
+		}
 	}
 
-	const auto weapon_color = get_sprite_light_color(player_get_weapon_sprite_id());
+	const auto weapon_color = get_effect_light_color(player_get_weapon_sprite_id());
 
 	if (weapon_color[0] > 0.0F)
 	{

@@ -479,6 +479,14 @@ void D3d9R3rImpl::do_set_lamps(Span<const R3rLamp> lamps)
 		light.Attenuation2 = 1.0F;
 		light.Phi = 3.14159265F;
 		light.Theta = 2.94F; // Softens only the edge.
+
+		if (lamp.is_all_around)
+		{
+			light.Type = D3DLIGHT_POINT;
+			add_light(light, lamp.haze_glow);
+			continue;
+		}
+
 		add_light(light, lamp.haze_glow);
 
 		light.Diffuse.r *= up_brightness;

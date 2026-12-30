@@ -26,6 +26,7 @@ struct R3rLamp
 	R3rVec3 position; // In the world.
 	R3rVec3 color; // Linear RGB. White is all ones.
 	float haze_glow; // How much it glows in haze, from 0 to 1. A light with less than 1 must not move.
+	bool is_all_around; // Shines in all directions, not only downward like a ceiling lamp.
 };
 
 // ==========================================================================

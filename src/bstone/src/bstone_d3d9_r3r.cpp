@@ -22,6 +22,7 @@ Differences from the other 3D renderers:
 #include <cstring>
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "bstone_assert.h"
 #include "bstone_exception.h"
@@ -92,6 +93,9 @@ private:
 
 	void do_set_lamps(Span<const R3rLamp> lamps) override;
 	void do_set_haze(float density) override;
+#ifdef _WIN64
+	void do_set_glass(Span<const R3rGlass> glass) override;
+#endif
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
 
@@ -121,6 +125,12 @@ private:
 	{
 		D3DLIGHT9 light;
 		float haze_glow;
+	};
+
+	struct GlassInstance
+	{
+		remixapi_MeshHandle mesh;
+		R3rMat4 model_matrix;
 	};
 #endif
 
@@ -154,6 +164,8 @@ private:
 	std::vector<FixedLight> fixed_lights_{};
 	std::vector<FixedLight> sent_fixed_lights_{}; // In this frame.
 	std::vector<FixedLight> last_fixed_lights_{}; // In the last frame.
+	std::unordered_map<int, remixapi_MeshHandle> glass_meshes_{};
+	std::vector<GlassInstance> glass_{}; // To send in this frame.
 #endif
 	float haze_density_{};
 
@@ -167,6 +179,9 @@ private:
 #ifdef _WIN64
 	void initialize_remix();
 	void send_fixed_lights();
+	remixapi_MaterialHandle create_glass_material(bool is_water);
+	remixapi_MeshHandle create_glass_mesh(const R3rGlass& glass);
+	void send_glass();
 #endif
 
 	bool is_msaa_supported(int sample_count) const;
@@ -517,6 +532,33 @@ void D3d9R3rImpl::do_set_haze(float density)
 #endif
 }
 
+#ifdef _WIN64
+void D3d9R3rImpl::do_set_glass(Span<const R3rGlass> glass)
+{
+	glass_.clear();
+
+	if (remix_.DrawInstance == nullptr)
+	{
+		return;
+	}
+
+	for (const R3rGlass& item : glass)
+	{
+		if (glass_meshes_.find(item.id) == glass_meshes_.cend())
+		{
+			glass_meshes_[item.id] = create_glass_mesh(item);
+		}
+
+		const remixapi_MeshHandle mesh = glass_meshes_[item.id];
+
+		if (mesh != nullptr)
+		{
+			glass_.emplace_back(GlassInstance{mesh, item.model_matrix});
+		}
+	}
+}
+#endif
+
 void D3d9R3rImpl::do_submit_commands(Span<R3rCmdBuffer*> command_buffers)
 {
 	if (!restore_lost_device())
@@ -685,6 +727,152 @@ void D3d9R3rImpl::initialize_remix()
 		remix_ = remixapi_Interface{};
 		logger_.log_warning("[D3D9] RTX Remix API is not available. All lights will glow in haze.");
 	}
+}
+
+remixapi_MaterialHandle D3d9R3rImpl::create_glass_material(bool is_water)
+{
+	remixapi_MaterialInfoTranslucentEXT translucent{};
+	translucent.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO_TRANSLUCENT_EXT;
+	translucent.refractiveIndex = is_water ? 1.33F : 1.5F;
+	translucent.transmittanceColor = is_water ? remixapi_Float3D{0.75F, 0.9F, 1.0F} : remixapi_Float3D{0.9F, 0.95F, 1.0F};
+	translucent.transmittanceMeasurementDistance = 0.25F; // In tiles.
+
+	remixapi_MaterialInfo info{};
+	info.sType = REMIXAPI_STRUCT_TYPE_MATERIAL_INFO;
+	info.pNext = &translucent;
+	info.hash = is_water ? 2 : 1;
+
+	remixapi_MaterialHandle handle{};
+	remix_.CreateMaterial(&info, &handle);
+	return handle;
+}
+
+remixapi_MeshHandle D3d9R3rImpl::create_glass_mesh(const R3rGlass& glass)
+{
+	static constexpr int segment_count = 48;
+	static constexpr float pi = 3.14159265F;
+	static constexpr float water_flatness = 0.35F; // A round body of water would turn the view behind it around.
+	static constexpr float water_ripple = 0.08F;
+
+	const int ring_count = static_cast<int>(glass.slices.get_size());
+
+	const auto get_position = [&glass](int ring, int segment)
+	{
+		const R3rVec3& slice = glass.slices[ring];
+		const float angle = 2.0F * pi * static_cast<float>(segment) / segment_count;
+		float radius = slice[1];
+		float flatness = 1.0F;
+		float x = 0.0F;
+
+		if (glass.is_water)
+		{
+			// The ripples differ between the pictures, so they move with the animation.
+			const float phase = 40.0F * slice[2] + 2.0F * static_cast<float>(glass.id);
+			radius *= 1.0F + water_ripple * std::sin(3.0F * angle + phase);
+			flatness = water_flatness;
+			x = -0.5F * water_flatness; // Behind the picture, which shows the outline and the drops.
+		}
+
+		return R3rVec3{x + flatness * radius * std::cos(angle), slice[0] + radius * std::sin(angle), slice[2]};
+	};
+
+	std::vector<remixapi_HardcodedVertex> vertices{};
+	std::vector<std::uint32_t> indices{};
+
+	for (int ring = 0; ring < ring_count; ++ring)
+	{
+		for (int segment = 0; segment <= segment_count; ++segment)
+		{
+			const R3rVec3 position = get_position(ring, segment);
+			const R3rVec3 a0 = get_position(ring, segment - 1);
+			const R3rVec3 a1 = get_position(ring, segment + 1);
+			const R3rVec3 b0 = get_position(std::max(ring - 1, 0), segment);
+			const R3rVec3 b1 = get_position(std::min(ring + 1, ring_count - 1), segment);
+			const R3rVec3 a{a1[0] - a0[0], a1[1] - a0[1], a1[2] - a0[2]};
+			const R3rVec3 b{b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]};
+			R3rVec3 normal{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+			const float length = std::sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+
+			if (length > 1.0E-9F)
+			{
+				normal = R3rVec3{normal[0] / length, normal[1] / length, normal[2] / length};
+			}
+			else
+			{
+				// The tip at the bottom or at the top.
+				normal = R3rVec3{0.0F, 0.0F, ring == 0 ? -1.0F : 1.0F};
+			}
+
+			remixapi_HardcodedVertex vertex{};
+			std::copy(position.cbegin(), position.cend(), vertex.position);
+			std::copy(normal.cbegin(), normal.cend(), vertex.normal);
+			vertex.color = 0xFFFFFFFF;
+			vertices.emplace_back(vertex);
+
+			if (ring > 0 && segment > 0)
+			{
+				// Clockwise from outside. Otherwise the view starts at the back.
+				const auto i11 = static_cast<std::uint32_t>(vertices.size() - 1);
+				const std::uint32_t i10 = i11 - 1;
+				const std::uint32_t i01 = i11 - (segment_count + 1);
+				const std::uint32_t i00 = i01 - 1;
+				indices.insert(indices.end(), {i00, i01, i11, i00, i11, i10});
+			}
+		}
+	}
+
+	remixapi_MeshInfoSurfaceTriangles surface{};
+	surface.vertices_values = vertices.data();
+	surface.vertices_count = vertices.size();
+	surface.indices_values = indices.data();
+	surface.indices_count = indices.size();
+	surface.material = create_glass_material(glass.is_water);
+
+	remixapi_MeshInfo info{};
+	info.sType = REMIXAPI_STRUCT_TYPE_MESH_INFO;
+	info.hash = static_cast<std::uint64_t>(glass.id);
+	info.surfaces_values = &surface;
+	info.surfaces_count = 1;
+
+	remixapi_MeshHandle handle{};
+
+	if (surface.material == nullptr || remix_.CreateMesh(&info, &handle) != REMIXAPI_ERROR_CODE_SUCCESS)
+	{
+		logger_.log_warning("[D3D9] Failed to create a glass shape for RTX Remix.");
+		return nullptr;
+	}
+
+	return handle;
+}
+
+void D3d9R3rImpl::send_glass()
+{
+	// After the scene, which brings the camera, and before the 2D part, which ends the scene for RTX Remix.
+	constexpr int perspective_44 = 15;
+
+	if (draw_state_.projection_matrix[perspective_44] == 0.0F)
+	{
+		return;
+	}
+
+	for (const GlassInstance& item : glass_)
+	{
+		remixapi_InstanceInfo info{};
+		info.sType = REMIXAPI_STRUCT_TYPE_INSTANCE_INFO;
+		info.mesh = item.mesh;
+
+		for (int row = 0; row < 3; ++row)
+		{
+			for (int column = 0; column < 4; ++column)
+			{
+				info.transform.matrix[row][column] = item.model_matrix[column * 4 + row];
+			}
+		}
+
+		remix_.DrawInstance(&info);
+	}
+
+	glass_.clear();
 }
 
 void D3d9R3rImpl::send_fixed_lights()
@@ -1071,6 +1259,9 @@ void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 		"SetStreamSource");
 	d3d9_r3r_ensure(device_->SetIndices(index_buffer.get_d3d9_index_buffer()), "SetIndices");
 	send_lamps(min_vertex, max_vertex - min_vertex + 1, first_index);
+#ifdef _WIN64
+	send_glass();
+#endif
 	d3d9_r3r_ensure(
 		device_->DrawIndexedPrimitive(
 			D3DPT_TRIANGLELIST,

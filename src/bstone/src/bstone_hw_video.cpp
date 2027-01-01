@@ -6852,6 +6852,7 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 		{SPR_LCAN_ALIEN_READY, pale_green, {0.3F}},
 		{SPR_STAT_37, warm_white, {0.25F}}, // Office desk with a lamp.
 		{SPR_STAT_69, green, {0.15F}}, // Pillar with green strips.
+		{SPR_STAT_32, warm_white, {0.3F, 0.3F, 0.3F, 0.3F, 0.3F}}, // Keys. They don't glow, but have to be easy to find in the dark.
 	};
 
 	for (const auto& effect : effects)

@@ -493,6 +493,7 @@ private:
 
 	static constexpr auto r2_fillers_ui_quad_count = 2;
 	static constexpr auto r2_fillers_hud_quad_count = 4;
+	static constexpr auto r2_fillers_hud_bottom_quad_count = 2; // They come first.
 	static constexpr auto r2_fillers_quad_count = r2_fillers_ui_quad_count + r2_fillers_hud_quad_count;
 
 	static constexpr auto r2_fillers_index_count_ = r2_fillers_quad_count * 6;
@@ -2285,10 +2286,17 @@ void HwVideo::apply_texture_upscale()
 try {
 	destroy_texture_upscale_resources();
 
-	texture_mgr_->set_upscale_filter(
-		vid_cfg_get_texture_upscale_type(),
-		vid_cfg_get_texture_upscale_xbrz_degree()
-	);
+	auto upscale_type = vid_cfg_get_texture_upscale_type();
+
+#ifdef _WIN32
+	// RTX Remix finds its replacement of a texture by a hash of the texture's pixels.
+	if (renderer_->get_type() == R3rType::d3d9)
+	{
+		upscale_type = HwTextureMgrUpscaleFilterType::none;
+	}
+#endif
+
+	texture_mgr_->set_upscale_filter(upscale_type, vid_cfg_get_texture_upscale_xbrz_degree());
 
 	create_texture_upscale_resources();
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
@@ -5444,6 +5452,16 @@ try {
 			{
 				count = r2_fillers_hud_quad_count;
 				index_offset = r2_fillers_hud_index_offset_;
+
+#ifdef _WIN32
+				// RTX Remix renders the scene behind the corners next to the status bar too,
+				// and DLSS Frame Generation makes its movement flash on opaque fillers.
+				if (renderer_->get_type() == R3rType::d3d9 && is_draw_3d_ && !screenfaded)
+				{
+					count -= r2_fillers_hud_bottom_quad_count;
+					index_offset += 6 * r2_fillers_hud_bottom_quad_count;
+				}
+#endif
 			}
 			else
 			{
@@ -7658,7 +7676,7 @@ try {
 
 #ifdef _WIN32
 	// RTX Remix also fills the margins between the view and the HUD,
-	// so the player's weapon and the fade have to reach the HUD.
+	// so the player's weapon has to reach the HUD.
 	if (renderer_->get_type() == R3rType::d3d9)
 	{
 		auto& viewport = command_buffer->write_set_viewport().viewport;
@@ -7771,6 +7789,20 @@ try {
 		//
 		if (r3_fade_is_enabled_)
 		{
+#ifdef _WIN32
+			// The fade has to cover the corners next to the status bar too.
+			if (renderer_->get_type() == R3rType::d3d9)
+			{
+				auto& viewport = command_buffer->write_set_viewport().viewport;
+				viewport.x = vid_layout_.screen_viewport_left_width;
+				viewport.y = vid_layout_.window_viewport_bottom_height;
+				viewport.width = vid_layout_.screen_viewport_width;
+				viewport.height = vid_layout_.screen_height - vid_layout_.screen_top_filler_height;
+				viewport.min_depth = 0.0F;
+				viewport.max_depth = 1.0F;
+			}
+#endif
+
 			// Set model matrix.
 			//
 			{

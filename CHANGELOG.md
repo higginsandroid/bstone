@@ -31,6 +31,8 @@
 - [WINDOWS] Direct3D 9 renderer leaving a gap between the player's weapon and the status bar with RTX Remix.
 - [WINDOWS] Direct3D 9 renderer leaving out the light of some lamps in view with RTX Remix.
 - [WINDOWS] Direct3D 9 renderer leaving some secret rooms and small passages without light with RTX Remix.
+- [WINDOWS] Direct3D 9 renderer losing the replacement textures of RTX Remix when texture upscaling is on. It ignores the upscaling now.
+- [WINDOWS] Direct3D 9 renderer flashing in the black corners next to the status bar with DLSS Frame Generation. The corners show the view now.
 
 
 ## [1.3.4] - 2026-05-27

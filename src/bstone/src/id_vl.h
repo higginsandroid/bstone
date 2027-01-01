@@ -485,6 +485,9 @@ void vid_hw_set_fizzle_fx_color_index(
 void vid_hw_set_fizzle_fx_ratio(
 	float ratio);
 
+void vid_hw_enable_fizzle_fx_rush(
+	bool is_rush);
+
 
 void vid_hw_clear_wall_render_list();
 

@@ -1661,7 +1661,7 @@ void ThreeDRefresh()
 
 		vid_set_ui_mask_3d(false);
 
-		bstone::GenericFizzleFX fizzle(BLACK, false);
+		bstone::GenericFizzleFX fizzle(BLACK, false, true);
 
 		fizzle.initialize(gp_vanilla_fizzle_fx());
 

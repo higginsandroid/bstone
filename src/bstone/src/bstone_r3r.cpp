@@ -134,6 +134,13 @@ void R3r::set_glass(Span<const R3rGlass> glass)
 
 void R3r::do_set_glass(Span<const R3rGlass>) {}
 
+void R3r::set_strong_motion_blur(bool is_strong)
+{
+	do_set_strong_motion_blur(is_strong);
+}
+
+void R3r::do_set_strong_motion_blur(bool) {}
+
 void R3r::submit_commands(Span<R3rCmdBuffer*> command_buffers)
 try {
 	return do_submit_commands(command_buffers);

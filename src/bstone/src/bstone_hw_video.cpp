@@ -87,6 +87,7 @@ public:
 	void enable_fizzle_fx_fading(bool is_fading) override;
 	void set_fizzle_fx_color_index(int color_index) override;
 	void set_fizzle_fx_ratio(float ratio) override;
+	void enable_fizzle_fx_rush(bool is_rush) override;
 
 	void clear_wall_render_list() noexcept override;
 	void add_wall_render_item(int tile_x, int tile_y) override;
@@ -682,6 +683,7 @@ private:
 	bool fizzle_fx_is_fading_{};
 	int fizzle_fx_color_index_{};
 	float fizzle_fx_ratio_{};
+	bool fizzle_fx_is_rush_{};
 
 	R3rShaderUPtr fragment_shader_{};
 	R3rShaderUPtr vertex_shader_{};
@@ -1014,10 +1016,14 @@ private:
 	void build_room_lights();
 	void set_lamps();
 	void set_haze();
+	bool is_rushing() const noexcept;
+	double get_rush_amount() const noexcept;
+	int get_rush_distance() const;
+	void set_rush();
 	void set_glass();
 	std::vector<R3rVec3> make_glass_slices(int sprite_id, bool is_water) const;
-#ifdef _WIN32
 	void add_all_walls_and_doors();
+#ifdef _WIN32
 	void build_d3d9_view_matrix() noexcept;
 #endif
 	void build_projection_matrix() noexcept;
@@ -1620,7 +1626,17 @@ try {
 		is_draw_3d_ = true;
 
 		update_player();
+
+		// Move forward only when leaving. The player arrives with the back close to a wall.
+		if (is_rushing() && fizzle_fx_is_fading_)
+		{
+			const auto distance = get_rush_distance() * get_rush_amount();
+			view_position_[0] += view_direction_[0] * distance;
+			view_position_[1] += view_direction_[1] * distance;
+		}
+
 		build_view_matrix();
+		build_projection_matrix();
 	}
 
 	present_common();
@@ -1901,6 +1917,74 @@ void HwVideo::set_fizzle_fx_color_index(int color_index)
 void HwVideo::set_fizzle_fx_ratio(float ratio)
 {
 	fizzle_fx_ratio_ = ratio;
+}
+
+void HwVideo::enable_fizzle_fx_rush(bool is_rush)
+{
+	fizzle_fx_is_rush_ = is_rush;
+}
+
+bool HwVideo::is_rushing() const noexcept
+{
+	return fizzle_fx_is_enabled_ && fizzle_fx_is_rush_;
+}
+
+double HwVideo::get_rush_amount() const noexcept
+{
+	if (!is_rushing())
+	{
+		return 0.0;
+	}
+
+	const auto ratio = static_cast<double>(fizzle_fx_is_fading_ ? fizzle_fx_ratio_ : 1.0F - fizzle_fx_ratio_);
+	const auto smooth_ratio = ratio * ratio * (3.0 - (2.0 * ratio));
+	return smooth_ratio * smooth_ratio;
+}
+
+int HwVideo::get_rush_distance() const
+{
+	// Stop before anything solid, so that the camera doesn't end up inside of it.
+	constexpr auto max_distance = 2;
+
+	const auto step_x = static_cast<int>(std::lround(view_direction_[0]));
+	const auto step_y = static_cast<int>(std::lround(view_direction_[1]));
+	auto distance = 0;
+
+	while (distance < max_distance)
+	{
+		const auto x = player->tilex + (step_x * (distance + 1));
+		const auto y = player->tiley + (step_y * (distance + 1));
+
+		if (x < 0 || x >= MAPSIZE || y < 0 || y >= MAPSIZE || tilemap[x][y] != 0 || actorat[x][y] != nullptr)
+		{
+			break;
+		}
+
+		++distance;
+	}
+
+	return distance;
+}
+
+void HwVideo::set_rush()
+{
+	renderer_->set_strong_motion_blur(is_rushing());
+
+	if (!is_rushing())
+	{
+		return;
+	}
+
+	// The wide view shows more than the game has marked as visible.
+	add_all_walls_and_doors();
+
+	for (auto bs_static = statobjlist.data(); bs_static != laststatobj; ++bs_static)
+	{
+		if (bs_static->shapenum != -1)
+		{
+			add_static_render_item(static_cast<int>(bs_static - statobjlist.data()));
+		}
+	}
 }
 
 void HwVideo::clear_wall_render_list() noexcept
@@ -4425,13 +4509,18 @@ void HwVideo::build_d3d9_view_matrix() noexcept
 
 void HwVideo::build_projection_matrix() noexcept
 {
+	// The rush stretches the view up to this many times.
+	constexpr auto max_rush_stretch = 4.5;
+	const auto rush_stretch = 1.0 / (1.0 - (get_rush_amount() * (1.0 - (1.0 / max_rush_stretch))));
+	const auto vfov_rad = 2.0 * std::atan(std::tan(camera_vfov_rad_ / 2.0) * rush_stretch);
+
 	switch (renderer_->get_type())
 	{
 		case R3rType::gl_2_0:
 		case R3rType::gl_3_2_core:
 		case R3rType::gles_2_0:
 			r3_matrix_projection_ = make_gl_perspective_matrix(
-				camera_vfov_rad_,
+				vfov_rad,
 				vid_layout_.screen_viewport_width,
 				vid_layout_.screen_viewport_height,
 				camera_near_distance_,
@@ -4439,7 +4528,7 @@ void HwVideo::build_projection_matrix() noexcept
 			break;
 		case R3rType::vulkan:
 			r3_matrix_projection_ = make_vk_perspective_matrix(
-				camera_vfov_rad_,
+				vfov_rad,
 				vid_layout_.screen_viewport_width,
 				vid_layout_.screen_viewport_height,
 				camera_near_distance_,
@@ -4448,7 +4537,7 @@ void HwVideo::build_projection_matrix() noexcept
 #ifdef _WIN32
 		case R3rType::d3d9:
 			r3_matrix_projection_ = make_d3d9_perspective_matrix(
-				camera_vfov_rad_,
+				vfov_rad,
 				vid_layout_.screen_viewport_width,
 				vid_layout_.screen_viewport_height,
 				camera_near_distance_,
@@ -6617,7 +6706,8 @@ try {
 		r_f = static_cast<float>(color_32.r_) / 255.0F;
 		g_f = static_cast<float>(color_32.g_) / 255.0F;
 		b_f = static_cast<float>(color_32.b_) / 255.0F;
-		a_f = ratio;
+		// The rush gets dark only at its end.
+		a_f = fizzle_fx_is_rush_ ? std::max((4.0F * ratio) - 3.0F, 0.0F) : ratio;
 	}
 	else if (palette_shift_info.is_bonus_shifted_ || palette_shift_info.is_damage_shifted_)
 	{
@@ -7243,7 +7333,6 @@ void HwVideo::set_glass()
 	renderer_->set_glass(Span<const R3rGlass>{glass.data(), static_cast<std::intptr_t>(glass.size())});
 }
 
-#ifdef _WIN32
 void HwVideo::add_all_walls_and_doors()
 {
 	// RTX Remix needs what is out of view too, for shadows and reflections.
@@ -7271,7 +7360,6 @@ void HwVideo::add_all_walls_and_doors()
 		}
 	}
 }
-#endif
 
 void HwVideo::present_3d()
 try {
@@ -7288,6 +7376,7 @@ try {
 
 	set_lamps();
 	set_haze();
+	set_rush();
 #ifdef _WIN32
 	if (renderer_->get_type() == R3rType::d3d9)
 	{

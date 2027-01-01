@@ -101,6 +101,10 @@ public:
 	virtual void set_fizzle_fx_ratio(
 		float ratio) = 0;
 
+	// Rush forward along with the fading.
+	virtual void enable_fizzle_fx_rush(
+		bool is_rush) = 0;
+
 	virtual void clear_wall_render_list() noexcept = 0;
 
 	virtual void add_wall_render_item(

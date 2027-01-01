@@ -9,7 +9,7 @@
 - [WINDOWS] New value for cvar 'vid_renderer': 'd3d9'.
 - [WINDOWS] Direct3D 9 renderer sends the lamps as lights, tinted like their sprites, for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer adds ambient light to the rooms, and lights the electric force fields, the emergency lights and the flickering lamps, for RTX Remix.
-- [WINDOWS] Direct3D 9 renderer sends lights for shots, explosions and glowing enemies, for RTX Remix.
+- [WINDOWS] Direct3D 9 renderer sends lights for shots, explosions, glowing enemies, glowing objects and keys, for RTX Remix.
 - New cvar 'vid_ambient_light' and a slider for it in the video settings.
 - [WINDOWS] Direct3D 9 renderer sends haze that depends on the room for RTX Remix, and fades its dust along.
 - [WINDOWS] Direct3D 9 renderer sends the lamps and the ambient light through the API of RTX Remix, which can dim their glow in haze.
@@ -30,6 +30,7 @@
 - [WINDOWS] Direct3D 9 renderer hanging in fullscreen with RTX Remix. It always uses fake fullscreen now, and the menu shows one fullscreen mode.
 - [WINDOWS] Direct3D 9 renderer leaving a gap between the player's weapon and the status bar with RTX Remix.
 - [WINDOWS] Direct3D 9 renderer leaving out the light of some lamps in view with RTX Remix.
+- [WINDOWS] Direct3D 9 renderer leaving some secret rooms and small passages without light with RTX Remix.
 
 
 ## [1.3.4] - 2026-05-27

@@ -3,6 +3,19 @@ BStone
 
 Unofficial source port for Blake Stone series (Aliens Of Gold and Planet Strike).
 
+About this fork
+
+This is a modified version of BStone by Boris I. Bendovsky and contributors. It adds support for ray tracing with NVIDIA RTX Remix. It isn't affiliated with the original project, Apogee or NVIDIA.
+
+Main changes:
+
+Direct3D 9 renderer that RTX Remix can work with (Windows only)
+With RTX Remix: real light from lamps, shots and explosions, haze in some rooms, puddles that lie flat, and glass and water that bend the view
+Vertical mouse look
+Teleporters that rush the view forward
+
+See the changelog for the full list. There is no ready-made download yet, so you have to compile it yourself. RTX Remix, its settings and the enhanced textures aren't included. You need your own copy of the game.
+
 
 Contents
 ========

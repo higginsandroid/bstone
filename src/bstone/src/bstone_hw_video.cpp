@@ -401,7 +401,7 @@ private:
 		Value is_drip_puddle : 1; // The floor part of a dripping vent.
 	};
 
-	using LitTiles = std::array<std::array<bool, MAPSIZE>, MAPSIZE>;
+	using ConnectedTiles = std::array<std::array<bool, MAPSIZE>, MAPSIZE>;
 
 	struct Sprite
 	{
@@ -1016,7 +1016,7 @@ private:
 	static float get_room_light_strength(const RoomWallCounts& counts);
 	static float get_room_haze_density(const RoomWallCounts& counts);
 	void build_room_lights();
-	static LitTiles find_lit_tiles();
+	static ConnectedTiles find_connected_tiles(int start_x, int start_y);
 	void set_lamps();
 	void set_haze();
 	bool is_rushing() const noexcept;
@@ -7010,6 +7010,7 @@ void HwVideo::build_room_lights()
 		int x;
 		int y;
 		int area;
+		ConnectedTiles connected_tiles; // While the doors and the secret walls are closed.
 	};
 
 	auto lights = std::vector<Light>{};
@@ -7050,7 +7051,7 @@ void HwVideo::build_room_lights()
 					{
 						const auto dx = light.x - x;
 						const auto dy = light.y - y;
-						return light.area == area && dx * dx + dy * dy <= max_distance * max_distance;
+						return light.area == area && light.connected_tiles[x][y] && dx * dx + dy * dy <= max_distance * max_distance;
 					});
 
 				if (is_lit)
@@ -7058,7 +7059,7 @@ void HwVideo::build_room_lights()
 					continue;
 				}
 
-				lights.emplace_back(Light{x, y, area});
+				lights.emplace_back(Light{x, y, area, find_connected_tiles(x, y)});
 
 				if (strengths.count(area) == 0)
 				{
@@ -7083,15 +7084,15 @@ void HwVideo::build_room_lights()
 	}
 }
 
-HwVideo::LitTiles HwVideo::find_lit_tiles()
+HwVideo::ConnectedTiles HwVideo::find_connected_tiles(int start_x, int start_y)
 {
-	// The tiles with an open way to the player. Areas aren't enough, because two of them can touch without a door.
-	auto lit_tiles = LitTiles{};
+	// The tiles with an open way to the given one. Areas aren't enough, because two of them can touch without a door.
+	auto connected_tiles = ConnectedTiles{};
 	auto tiles_to_visit = std::vector<std::pair<int, int>>{};
 
-	const auto visit = [&lit_tiles, &tiles_to_visit](int x, int y)
+	const auto visit = [&connected_tiles, &tiles_to_visit](int x, int y)
 	{
-		if (x < 0 || x >= MAPSIZE || y < 0 || y >= MAPSIZE || lit_tiles[x][y])
+		if (x < 0 || x >= MAPSIZE || y < 0 || y >= MAPSIZE || connected_tiles[x][y])
 		{
 			return;
 		}
@@ -7100,14 +7101,14 @@ HwVideo::LitTiles HwVideo::find_lit_tiles()
 
 		if (tile == 0 || (bs_is_door(tile) && doorobjlist[tile & tilemap_wall_mask].action != dr_closed))
 		{
-			lit_tiles[x][y] = true;
+			connected_tiles[x][y] = true;
 			tiles_to_visit.emplace_back(x, y);
 		}
 	};
 
 	// Without a check, because the player can be in a wall with a cheat.
-	lit_tiles[player->tilex][player->tiley] = true;
-	tiles_to_visit.emplace_back(player->tilex, player->tiley);
+	connected_tiles[start_x][start_y] = true;
+	tiles_to_visit.emplace_back(start_x, start_y);
 
 	while (!tiles_to_visit.empty())
 	{
@@ -7120,7 +7121,7 @@ HwVideo::LitTiles HwVideo::find_lit_tiles()
 		visit(tile.first, tile.second + 1);
 	}
 
-	return lit_tiles;
+	return connected_tiles;
 }
 
 void HwVideo::set_lamps()
@@ -7137,7 +7138,7 @@ void HwVideo::set_lamps()
 	static constexpr auto effect_height = 0.5;
 	static constexpr auto max_effect_offset = 0.5;
 
-	const auto lit_tiles = find_lit_tiles();
+	const auto lit_tiles = find_connected_tiles(player->tilex, player->tiley);
 
 	const auto add_lamp = [&lamps, &lit_tiles](double x, double y, const R3rVec3& color, float haze_glow = 1.0F, bool is_effect = false)
 	{

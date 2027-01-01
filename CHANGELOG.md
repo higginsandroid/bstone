@@ -30,6 +30,7 @@
 - [WINDOWS] Direct3D 9 renderer hanging in fullscreen with RTX Remix. It always uses fake fullscreen now, and the menu shows one fullscreen mode.
 - [WINDOWS] Direct3D 9 renderer leaving a gap between the player's weapon and the status bar with RTX Remix.
 - [WINDOWS] Direct3D 9 renderer leaving out the light of some lamps in view with RTX Remix.
+- [WINDOWS] Direct3D 9 renderer leaving some secret rooms and small passages without light with RTX Remix.
 
 
 ## [1.3.4] - 2026-05-27

@@ -108,8 +108,7 @@ Supported games:
 
 4 - Installation
 ================
-
-- Download the latest release.
+Where the original release is located -
 https://github.com/bibendovsky/bstone/releases/latest
 
 4.1 - Windows (GOG / Steam)

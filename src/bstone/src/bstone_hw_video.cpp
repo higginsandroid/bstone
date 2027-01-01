@@ -6776,7 +6776,7 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 
 R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 {
-	// Shots, explosions and glowing enemies of Aliens of Gold.
+	// Shots, explosions, glowing enemies and glowing objects of Aliens of Gold.
 	if (!get_assets_info().is_aog())
 	{
 		return R3rVec3{};
@@ -6795,6 +6795,7 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 	constexpr auto electricity = R3rVec3{0.8F, 0.88F, 1.0F};
 	constexpr auto blue = R3rVec3{0.5F, 0.5F, 1.0F};
 	constexpr auto pale_green = R3rVec3{0.8F, 1.0F, 0.5F};
+	constexpr auto warm_white = R3rVec3{1.0F, 0.95F, 0.85F};
 	constexpr auto green = R3rVec3{0.4F, 1.0F, 0.4F};
 
 	static const auto effects = std::vector<Effect>{
@@ -6846,6 +6847,11 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 		{SPR_MUTHUM1_DIE1, fire, {0.5F, 1.0F, 0.9F, 0.3F}},
 		{SPR_TERROT_DIE_1, fire, {0.3F, 0.6F, 0.3F}},
 		{SPR_GOLD_WARP1, flash, {0.2F, 0.3F, 0.4F, 0.3F, 0.1F}},
+
+		// Objects.
+		{SPR_LCAN_ALIEN_READY, pale_green, {0.3F}},
+		{SPR_STAT_37, warm_white, {0.25F}}, // Office desk with a lamp.
+		{SPR_STAT_69, green, {0.15F}}, // Pillar with green strips.
 	};
 
 	for (const auto& effect : effects)
@@ -7185,6 +7191,13 @@ void HwVideo::set_lamps()
 		if (is_lamp(*lamp))
 		{
 			add_lamp(lamp->tilex + 0.5, lamp->tiley + 0.5, get_lamp_color(lamp->shapenum), lamp_haze_glow);
+		}
+
+		const auto glow_color = get_effect_light_color(lamp->shapenum);
+
+		if (glow_color[0] > 0.0F)
+		{
+			add_lamp(lamp->tilex + 0.5, lamp->tiley + 0.5, glow_color, 1.0F, true);
 		}
 	}
 

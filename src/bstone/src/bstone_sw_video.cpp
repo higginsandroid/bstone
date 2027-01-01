@@ -74,6 +74,7 @@ public:
 	void enable_fizzle_fx_fading(bool is_fading) override;
 	void set_fizzle_fx_color_index(int color_index) override;
 	void set_fizzle_fx_ratio(float ratio) override;
+	void enable_fizzle_fx_rush(bool is_rush) override;
 
 	void clear_wall_render_list() noexcept override;
 	void add_wall_render_item(int tile_x, int tile_y) override;
@@ -624,6 +625,8 @@ void SwVideo::enable_fizzle_fx_fading(bool) {}
 void SwVideo::set_fizzle_fx_color_index(int) {}
 
 void SwVideo::set_fizzle_fx_ratio(float) {}
+
+void SwVideo::enable_fizzle_fx_rush(bool) {}
 
 void SwVideo::clear_wall_render_list() noexcept {}
 

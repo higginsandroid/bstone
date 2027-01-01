@@ -3163,13 +3163,19 @@ void Warped()
 	sd_play_player_item_sound(WARPINSND);
 	bstone::GenericFizzleFX fizzle(
 		BLACK,
+		true,
 		true);
 
 	fizzle.initialize(gp_vanilla_fizzle_fx());
 
 	static_cast<void>(fizzle.present());
 
-	IN_UserInput(100);
+	// The rush goes on at the other end, so don't stop on the black screen.
+	if (!vid_is_hw() || gp_vanilla_fizzle_fx())
+	{
+		IN_UserInput(100);
+	}
+
 	sd_wait_sound_done();
 
 	gamestate.weapon = old_weapon;

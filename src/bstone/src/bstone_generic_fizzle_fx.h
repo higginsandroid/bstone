@@ -32,7 +32,8 @@ class GenericFizzleFX final :
 public:
 	GenericFizzleFX(
 		const std::uint8_t plot_color,
-		const bool is_transparent);
+		const bool is_transparent,
+		const bool is_rush = false);
 
 	GenericFizzleFX(
 		GenericFizzleFX&& rhs) noexcept;

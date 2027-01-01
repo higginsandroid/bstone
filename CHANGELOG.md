@@ -19,6 +19,7 @@
 - [WINDOWS] Direct3D 9 renderer adds real glass to the glass orbs, and real water to the liquid alien, which bend the view behind them with RTX Remix (Aliens of Gold only).
 
 ### Changed
+- Teleporters rush the view forward and no longer pause on a black screen (hardware renderers only). Turn on the cvar 'gp_vanilla_fizzle_fx' for the original effect.
 - Default key to take a screenshot is <kbd>Home</kbd> now.
 - Screenshots are saved into the directory `screenshots` inside the working directory.
 

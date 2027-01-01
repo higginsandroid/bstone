@@ -26,6 +26,7 @@ public:
 	bool has_vanilla_appearence_{};
 	std::uint8_t plot_color_{};
 	bool is_transparent_{};
+	bool is_rush_{};
 	int y_offset_{};
 	int height_{};
 	VgaBuffer old_ui_{};
@@ -35,12 +36,14 @@ public:
 
 GenericFizzleFX::GenericFizzleFX(
 	const std::uint8_t plot_color,
-	const bool is_transparent)
+	const bool is_transparent,
+	const bool is_rush)
 	:
 	impl_{std::make_unique<Impl>()}
 {
 	impl_->plot_color_ = plot_color;
 	impl_->is_transparent_ = is_transparent;
+	impl_->is_rush_ = is_rush;
 }
 
 GenericFizzleFX::GenericFizzleFX(
@@ -63,6 +66,7 @@ void GenericFizzleFX::initialize(bool has_vanilla_appearence)
 	{
 		vid_hw_set_fizzle_fx_color_index(impl_->plot_color_);
 		vid_hw_enable_fizzle_fx_fading(impl_->is_transparent_);
+		vid_hw_enable_fizzle_fx_rush(impl_->is_rush_);
 
 		return;
 	}

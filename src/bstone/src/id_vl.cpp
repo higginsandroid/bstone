@@ -2504,6 +2504,12 @@ try {
 	g_video->set_fizzle_fx_ratio(ratio);
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void vid_hw_enable_fizzle_fx_rush(
+	bool is_rush)
+try {
+	g_video->enable_fizzle_fx_rush(is_rush);
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
 void vid_hw_clear_wall_render_list()
 try {
 	g_video->clear_wall_render_list();

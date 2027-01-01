@@ -95,6 +95,7 @@ private:
 	void do_set_haze(float density) override;
 #ifdef _WIN64
 	void do_set_glass(Span<const R3rGlass> glass) override;
+	void do_set_strong_motion_blur(bool is_strong) override;
 #endif
 	void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) override;
 	void do_wait_for_device() override;
@@ -161,6 +162,7 @@ private:
 #ifdef _WIN64
 	remixapi_Interface remix_{}; // Empty without RTX Remix.
 	int remix_dust_opacity_{-1}; // In percent.
+	bool is_motion_blur_strong_{};
 	std::vector<FixedLight> fixed_lights_{};
 	std::vector<FixedLight> sent_fixed_lights_{}; // In this frame.
 	std::vector<FixedLight> last_fixed_lights_{}; // In the last frame.
@@ -556,6 +558,21 @@ void D3d9R3rImpl::do_set_glass(Span<const R3rGlass> glass)
 			glass_.emplace_back(GlassInstance{mesh, item.model_matrix});
 		}
 	}
+}
+
+void D3d9R3rImpl::do_set_strong_motion_blur(bool is_strong)
+{
+	if (remix_.SetConfigVariable == nullptr || is_strong == is_motion_blur_strong_)
+	{
+		return;
+	}
+
+	is_motion_blur_strong_ = is_strong;
+
+	// shortcut: goes back to the defaults of RTX Remix, as its API can't read the values. Add cvars if someone changes them.
+	remix_.SetConfigVariable("rtx.postfx.exposureFraction", is_strong ? "1.5" : "0.4");
+	remix_.SetConfigVariable("rtx.postfx.blurDiameterFraction", is_strong ? "0.2" : "0.02");
+	remix_.SetConfigVariable("rtx.postfx.motionBlurSampleCount", is_strong ? "10" : "4");
 }
 #endif
 

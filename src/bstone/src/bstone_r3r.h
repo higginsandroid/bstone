@@ -101,6 +101,8 @@ public:
 	void set_haze(float density);
 	// Glass and water to add to the next submitted 3D scene.
 	void set_glass(Span<const R3rGlass> glass);
+	// Blur the next presented frames more when the view moves.
+	void set_strong_motion_blur(bool is_strong);
 	void submit_commands(Span<R3rCmdBuffer*> command_buffers);
 	void wait_for_device();
 
@@ -140,6 +142,7 @@ private:
 	virtual void do_set_lamps(Span<const R3rLamp> lamps);
 	virtual void do_set_haze(float density);
 	virtual void do_set_glass(Span<const R3rGlass> glass);
+	virtual void do_set_strong_motion_blur(bool is_strong);
 	virtual void do_submit_commands(Span<R3rCmdBuffer*> command_buffers) = 0;
 	virtual void do_wait_for_device() = 0;
 };

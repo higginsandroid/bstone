@@ -401,6 +401,8 @@ private:
 		Value is_drip_puddle : 1; // The floor part of a dripping vent.
 	};
 
+	using LitTiles = std::array<std::array<bool, MAPSIZE>, MAPSIZE>;
+
 	struct Sprite
 	{
 		union BsObject
@@ -1014,6 +1016,7 @@ private:
 	static float get_room_light_strength(const RoomWallCounts& counts);
 	static float get_room_haze_density(const RoomWallCounts& counts);
 	void build_room_lights();
+	static LitTiles find_lit_tiles();
 	void set_lamps();
 	void set_haze();
 	bool is_rushing() const noexcept;
@@ -7073,6 +7076,46 @@ void HwVideo::build_room_lights()
 	}
 }
 
+HwVideo::LitTiles HwVideo::find_lit_tiles()
+{
+	// The tiles with an open way to the player. Areas aren't enough, because two of them can touch without a door.
+	auto lit_tiles = LitTiles{};
+	auto tiles_to_visit = std::vector<std::pair<int, int>>{};
+
+	const auto visit = [&lit_tiles, &tiles_to_visit](int x, int y)
+	{
+		if (x < 0 || x >= MAPSIZE || y < 0 || y >= MAPSIZE || lit_tiles[x][y])
+		{
+			return;
+		}
+
+		const auto tile = tilemap[x][y];
+
+		if (tile == 0 || (bs_is_door(tile) && doorobjlist[tile & tilemap_wall_mask].action != dr_closed))
+		{
+			lit_tiles[x][y] = true;
+			tiles_to_visit.emplace_back(x, y);
+		}
+	};
+
+	// Without a check, because the player can be in a wall with a cheat.
+	lit_tiles[player->tilex][player->tiley] = true;
+	tiles_to_visit.emplace_back(player->tilex, player->tiley);
+
+	while (!tiles_to_visit.empty())
+	{
+		const auto tile = tiles_to_visit.back();
+		tiles_to_visit.pop_back();
+
+		visit(tile.first - 1, tile.second);
+		visit(tile.first + 1, tile.second);
+		visit(tile.first, tile.second - 1);
+		visit(tile.first, tile.second + 1);
+	}
+
+	return lit_tiles;
+}
+
 void HwVideo::set_lamps()
 {
 	// Just below the ceiling lamps. Inside a lamp's sprite, the light makes it flicker in RTX Remix.
@@ -7087,12 +7130,12 @@ void HwVideo::set_lamps()
 	static constexpr auto effect_height = 0.5;
 	static constexpr auto max_effect_offset = 0.5;
 
-	const auto add_lamp = [&lamps](double x, double y, const R3rVec3& color, float haze_glow = 1.0F, bool is_effect = false)
+	const auto lit_tiles = find_lit_tiles();
+
+	const auto add_lamp = [&lamps, &lit_tiles](double x, double y, const R3rVec3& color, float haze_glow = 1.0F, bool is_effect = false)
 	{
 		// Skip the lamps behind closed doors, because their light stays there.
-		const auto area = GetAreaNumber(static_cast<int>(x), static_cast<int>(y));
-
-		if (area < 0 || area >= NUMAREAS || !areabyplayer[area])
+		if (!lit_tiles[static_cast<int>(x)][static_cast<int>(y)])
 		{
 			return;
 		}

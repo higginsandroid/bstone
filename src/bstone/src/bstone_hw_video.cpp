@@ -499,7 +499,6 @@ private:
 
 	static constexpr auto r2_fillers_ui_quad_count = 2;
 	static constexpr auto r2_fillers_hud_quad_count = 4;
-	static constexpr auto r2_fillers_hud_bottom_quad_count = 2; // They come first.
 	static constexpr auto r2_fillers_quad_count = r2_fillers_ui_quad_count + r2_fillers_hud_quad_count;
 
 	static constexpr auto r2_fillers_index_count_ = r2_fillers_quad_count * 6;
@@ -5726,7 +5725,11 @@ try {
 
 	// Fillers.
 	//
-	if (!vid_cfg_is_ui_stretched())
+	// RTX Remix renders the scene behind the corners next to the top and status bars too,
+	// and DLSS Frame Generation makes its movement flash on opaque fillers.
+	const auto is_scene_in_corners = vid_is_hud && is_for_rtx() && is_draw_3d_ && !screenfaded;
+
+	if (!vid_cfg_is_ui_stretched() && !is_scene_in_corners)
 	{
 		{
 			auto& command = command_buffer->write_set_texture();
@@ -5746,16 +5749,6 @@ try {
 			{
 				count = r2_fillers_hud_quad_count;
 				index_offset = r2_fillers_hud_index_offset_;
-
-#ifdef _WIN32
-				// RTX Remix renders the scene behind the corners next to the status bar too,
-				// and DLSS Frame Generation makes its movement flash on opaque fillers.
-				if (is_for_rtx() && is_draw_3d_ && !screenfaded)
-				{
-					count -= r2_fillers_hud_bottom_quad_count;
-					index_offset += 6 * r2_fillers_hud_bottom_quad_count;
-				}
-#endif
 			}
 			else
 			{
@@ -8095,14 +8088,14 @@ try {
 		//
 		if (r3_fade_is_enabled_)
 		{
-			// The fade has to cover the corners next to the status bar too.
+			// The fade has to cover the corners next to the top and status bars too.
 			if (is_for_rtx())
 			{
 				auto& viewport = command_buffer->write_set_viewport().viewport;
 				viewport.x = vid_layout_.screen_viewport_left_width;
 				viewport.y = vid_layout_.window_viewport_bottom_height;
 				viewport.width = vid_layout_.screen_viewport_width;
-				viewport.height = vid_layout_.screen_height - vid_layout_.screen_top_filler_height;
+				viewport.height = vid_layout_.screen_height;
 				viewport.min_depth = 0.0F;
 				viewport.max_depth = 1.0F;
 			}

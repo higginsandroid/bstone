@@ -1057,6 +1057,8 @@ private:
 #ifdef _WIN32
 	void build_d3d9_view_matrix() noexcept;
 #endif
+	cgm::Mat4D make_window_from_viewport_matrix() const noexcept;
+	R3rViewport get_3d_viewport() const noexcept;
 	void build_projection_matrix() noexcept;
 	void build_3d_matrices() noexcept;
 	void build_matrices() noexcept;
@@ -4618,6 +4620,40 @@ void HwVideo::build_d3d9_view_matrix() noexcept
 }
 #endif
 
+// RTX Remix ignores the viewport and fills the whole window with the view.
+// So let the projection put the view where the viewport would.
+cgm::Mat4D HwVideo::make_window_from_viewport_matrix() const noexcept
+{
+	const auto viewport = get_3d_viewport();
+	const auto window_width = static_cast<double>(vid_layout_.window_width);
+	const auto window_height = static_cast<double>(vid_layout_.window_height);
+
+	const auto offset = cgm::translate(
+		cgm::Mat4D::get_identity(),
+		cgm::Vec3D{
+			(((2.0 * viewport.x) + viewport.width) / window_width) - 1.0,
+			(((2.0 * viewport.y) + viewport.height) / window_height) - 1.0,
+			0.0});
+
+	const auto scale = cgm::scale(
+		cgm::Mat4D::get_identity(),
+		cgm::Vec3D{viewport.width / window_width, viewport.height / window_height, 1.0});
+
+	return offset * scale;
+}
+
+R3rViewport HwVideo::get_3d_viewport() const noexcept
+{
+	auto viewport = R3rViewport{};
+	viewport.x = vid_layout_.screen_viewport_left_width;
+	viewport.y = vid_layout_.window_viewport_bottom_height + vid_layout_.screen_viewport_bottom_height;
+	viewport.width = vid_layout_.screen_viewport_width;
+	viewport.height = vid_layout_.screen_viewport_height;
+	viewport.min_depth = 0.0F;
+	viewport.max_depth = 1.0F;
+	return viewport;
+}
+
 void HwVideo::build_projection_matrix() noexcept
 {
 	// The rush stretches the view up to this many times.
@@ -4653,6 +4689,11 @@ void HwVideo::build_projection_matrix() noexcept
 				vid_layout_.screen_viewport_height,
 				camera_near_distance_,
 				camera_far_distance_);
+
+			if (is_for_rtx())
+			{
+				r3_matrix_projection_ = make_window_from_viewport_matrix() * r3_matrix_projection_;
+			}
 			break;
 #endif
 #ifndef NDEBUG
@@ -7731,12 +7772,15 @@ try {
 	//
 	{
 		auto& viewport = command_buffer->write_set_viewport().viewport;
-		viewport.x = vid_layout_.screen_viewport_left_width;
-		viewport.y = vid_layout_.window_viewport_bottom_height + vid_layout_.screen_viewport_bottom_height;
-		viewport.width = vid_layout_.screen_viewport_width;
-		viewport.height = vid_layout_.screen_viewport_height;
-		viewport.min_depth = 0.0F;
-		viewport.max_depth = 1.0F;
+		viewport = get_3d_viewport();
+
+		if (is_for_rtx())
+		{
+			viewport.x = 0;
+			viewport.y = 0;
+			viewport.width = vid_layout_.window_width;
+			viewport.height = vid_layout_.window_height;
+		}
 	}
 
 	// Enable back-face culling.

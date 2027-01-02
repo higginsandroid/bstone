@@ -17,6 +17,7 @@
 - [WINDOWS] Direct3D 9 renderer sends the walls and doors out of view for RTX Remix.
 - [WINDOWS] Direct3D 9 renderer lays puddles, also those under dripping vents, slime and floor grates flat on the floor (Aliens of Gold only).
 - [WINDOWS] Direct3D 9 renderer adds real glass to the glass orbs, and real water to the liquid alien, which bend the view behind them with RTX Remix (Aliens of Gold only).
+- [WINDOWS] Key to switch between RTX Remix and the original look with the Direct3D 9 renderer (<kbd>F11</kbd> by default).
 
 ### Changed
 - Teleporters rush the view forward and no longer pause on a black screen (hardware renderers only). Turn on the cvar 'gp_vanilla_fizzle_fx' for the original effect.

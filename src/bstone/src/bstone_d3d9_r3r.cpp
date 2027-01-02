@@ -10,7 +10,7 @@ SPDX-License-Identifier: MIT
 Uses only the fixed-function pipeline, so that tools which capture it (like RTX Remix) understand the scene.
 
 Differences from the other 3D renderers:
-- There is no distance shading. It is done by a fragment shader in the other renderers.
+- There is no distance shading, unless RTX Remix is switched off. It is done by a fragment shader in the other renderers.
 - Depth writes are off whenever the depth test is off, as Direct3D 9 does internally.
   RTX Remix looks at the render state itself to tell the user interface from the scene.
 */
@@ -21,8 +21,10 @@ Differences from the other 3D renderers:
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
+#include <map>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 #include "bstone_assert.h"
 #include "bstone_exception.h"
@@ -93,6 +95,7 @@ private:
 
 	void do_set_lamps(Span<const R3rLamp> lamps) override;
 	void do_set_haze(float density) override;
+	void do_enable_rtx(bool is_enabled) override;
 #ifdef _WIN64
 	void do_set_glass(Span<const R3rGlass> glass) override;
 	void do_set_strong_motion_blur(bool is_strong) override;
@@ -171,6 +174,17 @@ private:
 #endif
 	float haze_density_{};
 
+	// Distance shading. The names are the ones of the shader variables.
+	bool is_rtx_enabled_{true};
+	std::int32_t shading_mode_{};
+	float shade_max_{};
+	float normal_shade_{};
+	float height_numerator_{};
+	float extra_lighting_{};
+	R3rVec2 view_direction_{};
+	R3rVec2 view_position_{};
+	std::map<std::pair<float, float>, D3d9R3rR2TextureUPtr> shading_textures_{};
+
 private:
 	void initialize_window();
 	void initialize_d3d9();
@@ -196,6 +210,7 @@ private:
 	void submit_command_buffer(R3rCmdBuffer& command_buffer);
 	void submit_clear(const R3rClearCmd& command);
 	void submit_set_mat4_uniform(const R3rSetMat4UniformCmd& command);
+	void submit_set_float32_uniform(const R3rSetFloat32UniformCmd& command);
 	void submit_draw_indexed(const R3rDrawIndexedCmd& command);
 
 	D3DVIEWPORT9 make_d3d9_viewport() const;
@@ -203,6 +218,8 @@ private:
 	void apply_render_states();
 	void send_lamps(int min_vertex, int vertex_count, int first_index);
 	void apply_sampler_state();
+	void apply_shading();
+	const D3d9R3rR2Texture& get_shading_texture();
 
 	static D3DBLEND map_blending_factor(R3rBlendingFactor factor);
 	static D3DTEXTUREFILTERTYPE map_filter(R3rFilterType filter);
@@ -534,6 +551,18 @@ void D3d9R3rImpl::do_set_haze(float density)
 #endif
 }
 
+void D3d9R3rImpl::do_enable_rtx(bool is_enabled)
+{
+	is_rtx_enabled_ = is_enabled;
+
+#ifdef _WIN64
+	if (remix_.SetConfigVariable != nullptr)
+	{
+		remix_.SetConfigVariable("rtx.enableRaytracing", is_enabled ? "True" : "False");
+	}
+#endif
+}
+
 #ifdef _WIN64
 void D3d9R3rImpl::do_set_glass(Span<const R3rGlass> glass)
 {
@@ -744,6 +773,9 @@ void D3d9R3rImpl::initialize_remix()
 		remix_ = remixapi_Interface{};
 		logger_.log_warning("[D3D9] RTX Remix API is not available. All lights will glow in haze.");
 	}
+
+	// The settings that the player saves in RTX Remix could hold it switched off.
+	do_enable_rtx(true);
 }
 
 remixapi_MaterialHandle D3d9R3rImpl::create_glass_material(bool is_water)
@@ -1156,6 +1188,30 @@ void D3d9R3rImpl::submit_command_buffer(R3rCmdBuffer& command_buffer)
 				submit_set_mat4_uniform(command_buffer.read_set_mat4_uniform());
 				break;
 
+			case R3rCmdId::set_int32_uniform:
+			{
+				const R3rSetInt32UniformCmd& command = command_buffer.read_set_int32_uniform();
+
+				if (command.var->get_name() == HwShaderRegistry::get_u_shading_mode_name())
+				{
+					shading_mode_ = command.value;
+				}
+
+				break;
+			}
+
+			case R3rCmdId::set_float32_uniform:
+				submit_set_float32_uniform(command_buffer.read_set_float32_uniform());
+				break;
+
+			case R3rCmdId::set_vec2_uniform:
+			{
+				const R3rSetVec2UniformCmd& command = command_buffer.read_set_vec2_uniform();
+				const bool is_direction = command.var->get_name() == HwShaderRegistry::get_u_view_direction_name();
+				(is_direction ? view_direction_ : view_position_) = command.value;
+				break;
+			}
+
 			case R3rCmdId::draw_indexed:
 				submit_draw_indexed(command_buffer.read_draw_indexed());
 				break;
@@ -1163,9 +1219,6 @@ void D3d9R3rImpl::submit_command_buffer(R3rCmdBuffer& command_buffer)
 			// Has no meaning in the fixed-function pipeline.
 			//
 			case R3rCmdId::set_shader_stage: command_buffer.read_set_shader_stage(); break;
-			case R3rCmdId::set_int32_uniform: command_buffer.read_set_int32_uniform(); break;
-			case R3rCmdId::set_float32_uniform: command_buffer.read_set_float32_uniform(); break;
-			case R3rCmdId::set_vec2_uniform: command_buffer.read_set_vec2_uniform(); break;
 			case R3rCmdId::set_vec4_uniform: command_buffer.read_set_vec4_uniform(); break;
 			case R3rCmdId::set_r2_sampler_uniform: command_buffer.read_set_r2_sampler_uniform(); break;
 
@@ -1224,6 +1277,28 @@ void D3d9R3rImpl::submit_set_mat4_uniform(const R3rSetMat4UniformCmd& command)
 	}
 }
 
+void D3d9R3rImpl::submit_set_float32_uniform(const R3rSetFloat32UniformCmd& command)
+{
+	const std::string& name = command.var->get_name();
+
+	if (name == HwShaderRegistry::get_u_shade_max_name())
+	{
+		shade_max_ = command.value;
+	}
+	else if (name == HwShaderRegistry::get_u_normal_shade_name())
+	{
+		normal_shade_ = command.value;
+	}
+	else if (name == HwShaderRegistry::get_u_height_numerator_name())
+	{
+		height_numerator_ = command.value;
+	}
+	else if (name == HwShaderRegistry::get_u_extra_lighting_name())
+	{
+		extra_lighting_ = command.value;
+	}
+}
+
 void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 {
 	const R3rDrawIndexedParam& param = command.draw_indexed;
@@ -1264,6 +1339,7 @@ void D3d9R3rImpl::submit_draw_indexed(const R3rDrawIndexedCmd& command)
 	apply_transforms(d3d9_viewport);
 	apply_render_states();
 	apply_sampler_state();
+	apply_shading();
 
 	d3d9_r3r_ensure(device_->SetTexture(0, draw_state_.r2_texture->get_d3d9_texture()), "SetTexture");
 	d3d9_r3r_ensure(device_->SetVertexDeclaration(vertex_input.get_d3d9_declaration()), "SetVertexDeclaration");
@@ -1444,6 +1520,88 @@ void D3d9R3rImpl::apply_sampler_state()
 	device_->SetSamplerState(0, D3DSAMP_MINFILTER, is_anisotropic ? D3DTEXF_ANISOTROPIC : map_filter(state.min_filter));
 	device_->SetSamplerState(0, D3DSAMP_MIPFILTER, mipmap_filter);
 	device_->SetSamplerState(0, D3DSAMP_MAXANISOTROPY, static_cast<DWORD>(std::max(anisotropy, 1)));
+}
+
+// The shading depends only on the distance along the view direction.
+// So a second texture holds the brightness by distance, and its coordinate comes from the position.
+constexpr float max_shading_distance = 91.0F; // The map's diagonal in tiles.
+
+void D3d9R3rImpl::apply_shading()
+{
+	if (is_rtx_enabled_ || shading_mode_ == 0 || shade_max_ <= 0.0F)
+	{
+		device_->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+		device_->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_DISABLE);
+		return;
+	}
+
+	// Direct3D 9 generates coordinates from the camera space, so turn the direction and the position into it.
+	// The view matrix only rotates and moves.
+	const R3rMat4& view = draw_state_.view_matrix;
+	float scales[3];
+	float offset = -(view_direction_[0] * view_position_[0] + view_direction_[1] * view_position_[1]);
+
+	for (int i = 0; i < 3; ++i)
+	{
+		scales[i] = view[i] * view_direction_[0] + view[4 + i] * view_direction_[1];
+		offset -= scales[i] * view[12 + i];
+	}
+
+	D3DMATRIX matrix{};
+	matrix._11 = scales[0] / max_shading_distance;
+	matrix._21 = scales[1] / max_shading_distance;
+	matrix._31 = scales[2] / max_shading_distance;
+	matrix._41 = offset / max_shading_distance;
+	matrix._42 = 0.5F;
+	device_->SetTransform(D3DTS_TEXTURE1, &matrix);
+
+	device_->SetTextureStageState(1, D3DTSS_TEXCOORDINDEX, D3DTSS_TCI_CAMERASPACEPOSITION | 1);
+	device_->SetTextureStageState(1, D3DTSS_TEXTURETRANSFORMFLAGS, D3DTTFF_COUNT2);
+	device_->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_MODULATE);
+	device_->SetTextureStageState(1, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+	device_->SetTextureStageState(1, D3DTSS_COLORARG2, D3DTA_CURRENT);
+	device_->SetTextureStageState(1, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+	device_->SetTextureStageState(1, D3DTSS_ALPHAARG1, D3DTA_CURRENT);
+	device_->SetSamplerState(1, D3DSAMP_ADDRESSU, D3DTADDRESS_CLAMP);
+	device_->SetSamplerState(1, D3DSAMP_ADDRESSV, D3DTADDRESS_CLAMP);
+	device_->SetSamplerState(1, D3DSAMP_MAGFILTER, D3DTEXF_LINEAR);
+	device_->SetSamplerState(1, D3DSAMP_MINFILTER, D3DTEXF_LINEAR);
+	d3d9_r3r_ensure(device_->SetTexture(1, get_shading_texture().get_d3d9_texture()), "SetTexture");
+}
+
+const D3d9R3rR2Texture& D3d9R3rImpl::get_shading_texture()
+{
+	// The same formula as in the fragment shader of the other renderers.
+	const float max_index = shade_max_ + extra_lighting_;
+	const float height_scale = height_numerator_ / normal_shade_;
+	D3d9R3rR2TextureUPtr& texture = shading_textures_[std::make_pair(max_index, height_scale)];
+
+	if (texture == nullptr)
+	{
+		constexpr int width = 1024;
+		std::vector<unsigned char> pixels(width * 4, 0xFF);
+
+		for (int i = 0; i < width; ++i)
+		{
+			const float distance = (static_cast<float>(i) + 0.5F) * max_shading_distance / width;
+			const float height = std::max(32.0F * height_scale / distance, 1.0F / normal_shade_);
+			const float index = std::min(std::max(max_index - 63.0F * height, 0.0F), 63.0F);
+			std::fill_n(&pixels[i * 4], 3, static_cast<unsigned char>(255.0F * (1.0F - index / 65.0F) + 0.5F));
+		}
+
+		R3rR2TextureInitParam param{};
+		param.pixel_format = R3rPixelFormat::rgba_8_unorm;
+		param.width = width;
+		param.height = 1;
+		param.mipmap_count = 1;
+		texture = make_d3d9_r3r_r2_texture(*device_, device_features_, param);
+
+		R3rR2TextureUpdateParam update_param{};
+		update_param.image = pixels.data();
+		texture->update(update_param);
+	}
+
+	return *texture;
 }
 
 D3DBLEND D3d9R3rImpl::map_blending_factor(R3rBlendingFactor factor)

@@ -171,6 +171,9 @@ public:
 
 	virtual void apply_external_textures() = 0;
 
+	// Switches between RTX Remix and the original look.
+	virtual void switch_rtx() {}
+
 	virtual void update_samplers() = 0;
 
 	virtual const bstone::R3rDeviceFeatures& get_device_features() const noexcept = 0;

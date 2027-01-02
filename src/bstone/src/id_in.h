@@ -251,6 +251,7 @@ enum BindingId
 	e_bi_cycle_next_weapon,
 
 	e_bi_take_screenshot,
+	e_bi_switch_rtx,
 
 	e_bi_last_entry,
 };

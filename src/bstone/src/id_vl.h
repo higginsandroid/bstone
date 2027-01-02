@@ -544,6 +544,7 @@ void vid_apply_filler_color();
 void vid_apply_external_textures();
 
 void vid_schedule_take_screenshot();
+void vid_switch_rtx();
 
 void vid_schedule_save_screenshot_task(
 	int width,

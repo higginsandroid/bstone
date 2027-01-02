@@ -1916,6 +1916,9 @@ static void show_sharp_overhead(
 		Shape shape;
 	};
 
+	// `PLAYER_COLOR` flashes, which is too much for an arrow.
+	constexpr std::uint8_t arrow_color = 0xAF;
+
 	const auto unmapped_color = get_overhead_unmapped_color();
 	auto tiles = std::vector<Tile>(MAPSIZE * MAPSIZE, Tile{unmapped_color, Shape::full});
 
@@ -1977,7 +1980,7 @@ static void show_sharp_overhead(
 
 			if (is_player(x, y))
 			{
-				color = PLAYER_COLOR;
+				color = arrow_color;
 			}
 			else if (x >= 0.0 && x < MAPSIZE && y >= 0.0 && y < MAPSIZE)
 			{

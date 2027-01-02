@@ -7,6 +7,7 @@ add_subdirectory(lib/remix)
 add_subdirectory(lib/stb)
 add_subdirectory(lib/vulkan)
 add_subdirectory(lib/xbrz)
+add_subdirectory(lib/xxhash)
 
 if (BSTONE_INTERNAL_SDL2)
 	add_subdirectory(lib/sdl2)

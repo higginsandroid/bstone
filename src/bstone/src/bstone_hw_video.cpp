@@ -11,6 +11,8 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include <unordered_map>
 #include <unordered_set>
 
+#include "SDL.h"
+
 #include "3d_def.h"
 #include "id_ca.h"
 #include "id_heads.h"
@@ -22,6 +24,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "bstone_assert.h"
 #include "bstone_exception.h"
 #include "bstone_exception_utils.h"
+#include "bstone_fs_utils.h"
 #include "bstone_single_pool_resource.h"
 #include "bstone_sprite_cache.h"
 
@@ -36,6 +39,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 #include "bstone_hw_video.h"
 #include "bstone_logger.h"
 #include "bstone_mod_value.h"
+#include "bstone_remix_external_mod.h"
 #include "bstone_video.h"
 #include "bstone_video_cvars.h"
 
@@ -912,6 +916,7 @@ private:
 	static R3rType get_renderer_type(RendererType renderer_type);
 
 	void log_device_features();
+	void update_remix_mod();
 
 	void initialize_renderer();
 
@@ -3218,6 +3223,41 @@ try {
 	log("Vertex input max locations: " + vid_to_string(device_features.max_vertex_input_locations));
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void HwVideo::update_remix_mod()
+{
+	// RTX Remix looks for its files next to the executable.
+	const auto sdl_base_path = std::unique_ptr<char, decltype(&SDL_free)>{SDL_GetBasePath(), SDL_free};
+
+	if (sdl_base_path == nullptr)
+	{
+		return;
+	}
+
+	auto mod_dir = std::string{sdl_base_path.get()};
+
+	for (const auto& name : {std::string{"rtx-remix"}, std::string{"mods"}, "bstone-external-" + get_assets_info().get_base_path_name()})
+	{
+		mod_dir = fs_utils::append_path(mod_dir, name);
+	}
+
+	try
+	{
+		update_remix_external_mod(
+			mod_dir,
+			globals::page_mgr->get_wall_count(),
+			globals::page_mgr->get_sprite_count(),
+			*globals::logger);
+	}
+	catch (...)
+	{
+		// The game works without the detail maps.
+		for (const auto& message : extract_exception_messages())
+		{
+			log_error(message);
+		}
+	}
+}
+
 void HwVideo::initialize_renderer()
 try {
 	log("");
@@ -3265,6 +3305,11 @@ try {
 		param.renderer_type = renderer_type;
 
 		log("Trying to initialize \"" + vid_to_string(renderer_type) + "\".");
+
+		if (renderer_type == R3rType::d3d9)
+		{
+			update_remix_mod();
+		}
 
 		try
 		{

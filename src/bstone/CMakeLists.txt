@@ -278,6 +278,7 @@ target_link_libraries(bstone
 		bstone::lib::remix
 		bstone::lib::stb
 		bstone::lib::xbrz
+		bstone::lib::xxhash
 		bstone::vulkan
 )
 
@@ -470,6 +471,8 @@ set(BSTONE_LIB_MISC_SOURCES
 	src/bstone_platform.h
 	src/bstone_posix_string.cpp
 	src/bstone_posix_string.h
+	src/bstone_remix_external_mod.cpp
+	src/bstone_remix_external_mod.h
 	src/bstone_scope_exit.cpp
 	src/bstone_scope_exit.h
 	src/bstone_sha1.cpp

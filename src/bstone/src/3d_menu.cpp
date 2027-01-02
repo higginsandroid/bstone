@@ -6091,6 +6091,15 @@ void texturing_routine(
 {
 	std::int16_t which;
 
+#ifdef _WIN32
+	// The Direct3D 9 renderer ignores the upscaling.
+	const auto upscale_active = (
+		vid_cfg_get_renderer_type() == bstone::RendererType::d3d9 ? AT_DISABLED : AT_ENABLED);
+
+	texturing_menu[static_cast<int>(TexturingMenuIndices::upscale_filter)].active = upscale_active;
+	texturing_menu[static_cast<int>(TexturingMenuIndices::upscale_degree)].active = upscale_active;
+#endif
+
 	CA_CacheScreen(BACKGROUND_SCREENPIC);
 	texturing_draw_menu();
 	MenuFadeIn();

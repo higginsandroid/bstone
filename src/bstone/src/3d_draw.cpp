@@ -1780,6 +1780,229 @@ static bool show_pwalls_on_automap(
 	return false;
 }
 
+static constexpr std::uint8_t PLAYER_COLOR = 0xF0;
+static constexpr std::uint8_t KEY_COLOR = 0xF3;
+static constexpr std::uint8_t MAPPED_COLOR = 0x55;
+
+static std::uint8_t get_overhead_unmapped_color()
+{
+	return get_assets_info().is_ps() ? 0x52 : 0x06;
+}
+
+// The tile has to be known to the player, unless everything is shown.
+static std::uint8_t get_overhead_tile_color(int mx, int my, int zoom, int flags)
+{
+	constexpr std::uint8_t PWALL_COLOR = 0xF6;
+	constexpr std::uint8_t HIDDEN_COLOR = 0x52;
+
+	const auto& assets_info = get_assets_info();
+	const auto is_show_all = ((flags & OV_SHOWALL) != 0);
+	auto color = get_overhead_unmapped_color();
+
+	// What's at this map location?
+	//
+	const auto tile = tilemap[mx][my];
+	const auto door = tile & 0x3F;
+
+	auto check_for_hidden_area = false;
+
+	// Evaluate wall or floor?
+	//
+	if (tile != 0)
+	{
+		// SHOW DOORS
+		//
+		if ((tile & 0x80) != 0)
+		{
+			if (assets_info.is_aog() && doorobjlist[door].type == dr_elevator)
+			{
+				color = 0xFD;
+			}
+			else if (doorobjlist[door].lock != kt_none)
+			{
+				color = 0x18; // locked!
+			}
+			else
+			{
+				if (doorobjlist[door].action == dr_closed)
+				{
+					color = 0x58; // closed!
+				}
+				else
+				{
+					color = MAPPED_COLOR; // floor!
+					check_for_hidden_area = assets_info.is_aog();
+				}
+			}
+		}
+	}
+	else
+	{
+		color = MAPPED_COLOR; // floor!
+		check_for_hidden_area = assets_info.is_aog();
+	}
+
+	if (check_for_hidden_area)
+	{
+		static_cast<void>(GetAreaNumber(mx, my));
+
+		if (GAN_HiddenArea)
+		{
+			color = HIDDEN_COLOR;
+		}
+	}
+
+	// SHOW KEYS
+	//
+	if ((flags & OV_KEYS) != 0 &&
+		(travel_table_[mx][my] & TT_KEYS) != 0)
+	{
+		color = KEY_COLOR;
+	}
+
+	if ((ExtraRadarFlags & OV_ACTORS) != 0 ||
+		(assets_info.is_ps() && zoom > 1 && (flags & OV_ACTORS) != 0))
+	{
+		const auto ob = actorat[mx][my];
+
+		// SHOW ACTORS
+		//
+		if (ob >= objlist &&
+			(ob->flags & FL_DEADGUY) == 0 &&
+			ob->obclass > deadobj &&
+			ob->obclass < SPACER1_OBJ)
+		{
+			color = static_cast<std::uint8_t>(0x10 + ob->obclass);
+		}
+	}
+
+	if ((ExtraRadarFlags & OV_PUSHWALLS) != 0 ||
+		(assets_info.is_ps() && zoom == 4 && (flags & OV_PUSHWALLS) != 0))
+	{
+		auto iconnum = mapsegs[1][farmapylookup[my] + mx];
+
+		// SHOW PUSHWALLS
+		//
+		if (iconnum == PUSHABLETILE)
+		{
+			if (show_pwalls_on_automap(mx, my, is_show_all))
+			{
+				color = (assets_info.is_aog() ? PWALL_COLOR : 0x79);
+			}
+		}
+	}
+
+	return color;
+}
+
+// Draws the same map as `ShowOverhead`, but with many pixels per map pixel.
+// The tile at the center of the top left map pixel is (left_x, top_y). One map pixel down is (dx, dy) tiles away.
+static void show_sharp_overhead(
+	int bx,
+	int by,
+	int size,
+	int zoom,
+	int flags,
+	double left_x,
+	double top_y,
+	double dx,
+	double dy)
+{
+	enum class Shape : std::uint8_t { full, dot, bar_x, bar_y };
+
+	struct Tile
+	{
+		std::uint8_t color;
+		Shape shape;
+	};
+
+	const auto unmapped_color = get_overhead_unmapped_color();
+	auto tiles = std::vector<Tile>(MAPSIZE * MAPSIZE, Tile{unmapped_color, Shape::full});
+
+	for (auto y = 0; y < MAPSIZE; ++y)
+	{
+		for (auto x = 0; x < MAPSIZE; ++x)
+		{
+			if ((travel_table_[x][y] & TT_TRAVELED) == 0 && (flags & OV_SHOWALL) == 0)
+			{
+				continue;
+			}
+
+			auto& tile = tiles[(y * MAPSIZE) + x];
+			tile.color = get_overhead_tile_color(x, y, zoom, flags);
+
+			if (tile.color == KEY_COLOR)
+			{
+				tile.shape = Shape::dot;
+			}
+			else if ((tilemap[x][y] & 0x80) != 0 && tile.color != MAPPED_COLOR)
+			{
+				tile.shape = doorobjlist[tilemap[x][y] & 0x3F].vertical ? Shape::bar_x : Shape::bar_y;
+			}
+		}
+	}
+
+	// An arrow for the player. Some screens put the player elsewhere to center the map. Then it is a dot.
+	const auto is_arrow = static_cast<int>(player->x) == player->tilex && static_cast<int>(player->y) == player->tiley;
+	const auto player_x = is_arrow ? player->x : player->tilex + 0.5;
+	const auto player_y = is_arrow ? player->y : player->tiley + 0.5;
+	const auto player_cos = costable[player->angle];
+	const auto player_sin = sintable[player->angle];
+	const auto player_radius = std::max(1.5 / zoom, 0.4);
+
+	const auto is_player = [&](double x, double y)
+	{
+		const auto forward = (((x - player_x) * player_cos) - ((y - player_y) * player_sin)) / player_radius;
+		const auto side = (((x - player_x) * player_sin) + ((y - player_y) * player_cos)) / player_radius;
+
+		return is_arrow ?
+			forward >= -0.4 - std::abs(side) && std::abs(side) <= (1.0 - forward) * 0.4 :
+			(forward * forward) + (side * side) <= 0.6;
+	};
+
+	const auto sharp_size = size * vid_ui_map_scale;
+	const auto step = 1.0 / (vid_ui_map_scale * zoom);
+	auto pixels = VgaBuffer(static_cast<std::size_t>(sharp_size * sharp_size));
+	auto pixel = pixels.begin();
+
+	for (auto row = 0; row < sharp_size; ++row)
+	{
+		for (auto column = 0; column < sharp_size; ++column)
+		{
+			const auto down = ((row + 0.5) * step) - 0.5;
+			const auto right = ((column + 0.5) * step) - 0.5;
+			const auto x = left_x + (down * dx) + (right * dy);
+			const auto y = top_y + (down * dy) - (right * dx);
+			auto color = unmapped_color;
+
+			if (is_player(x, y))
+			{
+				color = PLAYER_COLOR;
+			}
+			else if (x >= 0.0 && x < MAPSIZE && y >= 0.0 && y < MAPSIZE)
+			{
+				const auto tile_x = static_cast<int>(x);
+				const auto tile_y = static_cast<int>(y);
+				const auto& tile = tiles[(tile_y * MAPSIZE) + tile_x];
+				const auto offset_x = std::abs(x - tile_x - 0.5);
+				const auto offset_y = std::abs(y - tile_y - 0.5);
+
+				const auto is_inside =
+					tile.shape == Shape::full ||
+					(tile.shape == Shape::dot && (offset_x * offset_x) + (offset_y * offset_y) < 0.2) ||
+					(tile.shape == Shape::bar_x && offset_x < 0.25) ||
+					(tile.shape == Shape::bar_y && offset_y < 0.25);
+
+				color = is_inside ? tile.color : MAPPED_COLOR;
+			}
+
+			*pixel++ = color;
+		}
+	}
+
+	vid_set_ui_map(bx, by, size, std::move(pixels));
+}
+
 void ShowOverhead(
 	int bx,
 	int by,
@@ -1789,11 +2012,7 @@ void ShowOverhead(
 {
 	const auto& assets_info = get_assets_info();
 
-	const std::uint8_t PWALL_COLOR = 0xF6;
-	const std::uint8_t PLAYER_COLOR = 0xF0;
-	const std::uint8_t UNMAPPED_COLOR = (assets_info.is_ps() ? 0x52 : 0x06);
-	const std::uint8_t MAPPED_COLOR = 0x55;
-	const std::uint8_t HIDDEN_COLOR = 0x52;
+	const std::uint8_t UNMAPPED_COLOR = get_overhead_unmapped_color();
 
 	bool snow = false;
 	std::uint8_t rndindex = 0;
@@ -1843,6 +2062,9 @@ void ShowOverhead(
 	const auto diameter = static_cast<int>(radius * 2.0);
 
 	const auto is_show_all = ((flags & OV_SHOWALL) != 0);
+
+	const auto left_x = baselmx;
+	const auto top_y = baselmy;
 
 	// Draw rotated radar.
 	//
@@ -1897,98 +2119,7 @@ void ShowOverhead(
 				//
 				if ((travel_table_[mx][my] & TT_TRAVELED) != 0 || is_show_all)
 				{
-					// What's at this map location?
-					//
-					const auto tile = tilemap[mx][my];
-					const auto door = tile & 0x3F;
-
-					auto check_for_hidden_area = false;
-
-					// Evaluate wall or floor?
-					//
-					if (tile != 0)
-					{
-						// SHOW DOORS
-						//
-						if ((tile & 0x80) != 0)
-						{
-							if (assets_info.is_aog() && doorobjlist[door].type == dr_elevator)
-							{
-								color = 0xFD;
-							}
-							else if (doorobjlist[door].lock != kt_none)
-							{
-								color = 0x18; // locked!
-							}
-							else
-							{
-								if (doorobjlist[door].action == dr_closed)
-								{
-									color = 0x58; // closed!
-								}
-								else
-								{
-									color = MAPPED_COLOR; // floor!
-									check_for_hidden_area = assets_info.is_aog();
-								}
-							}
-						}
-					}
-					else
-					{
-						color = MAPPED_COLOR; // floor!
-						check_for_hidden_area = assets_info.is_aog();
-					}
-
-					if (check_for_hidden_area)
-					{
-						static_cast<void>(GetAreaNumber(mx, my));
-
-						if (GAN_HiddenArea)
-						{
-							color = HIDDEN_COLOR;
-						}
-					}
-
-					// SHOW KEYS
-					//
-					if ((flags & OV_KEYS) != 0 &&
-						(travel_table_[mx][my] & TT_KEYS) != 0)
-					{
-						color = 0xF3;
-					}
-
-					if ((ExtraRadarFlags & OV_ACTORS) != 0 ||
-						(assets_info.is_ps() && zoom > 1 && (flags & OV_ACTORS) != 0))
-					{
-						const auto ob = actorat[mx][my];
-
-						// SHOW ACTORS
-						//
-						if (ob >= objlist &&
-							(ob->flags & FL_DEADGUY) == 0 &&
-							ob->obclass > deadobj &&
-							ob->obclass < SPACER1_OBJ)
-						{
-							color = static_cast<std::uint8_t>(0x10 + ob->obclass);
-						}
-					}
-
-					if ((ExtraRadarFlags & OV_PUSHWALLS) != 0 ||
-						(assets_info.is_ps() && zoom == 4 && (flags & OV_PUSHWALLS) != 0))
-					{
-						auto iconnum = mapsegs[1][farmapylookup[my] + mx];
-
-						// SHOW PUSHWALLS
-						//
-						if (iconnum == PUSHABLETILE)
-						{
-							if (show_pwalls_on_automap(mx, my, is_show_all))
-							{
-								color = (assets_info.is_aog() ? PWALL_COLOR : 0x79);
-							}
-						}
-					}
+					color = get_overhead_tile_color(mx, my, zoom, flags);
 				}
 				else
 				{
@@ -2004,6 +2135,11 @@ void ShowOverhead(
 
 		baselmx += yinc;
 		baselmy -= xinc;
+	}
+
+	if (!snow && vid_is_hw())
+	{
+		show_sharp_overhead(bx, by, diameter * zoom, zoom, flags, left_x, top_y, xinc, yinc);
 	}
 }
 

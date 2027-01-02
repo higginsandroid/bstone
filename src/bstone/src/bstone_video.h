@@ -174,6 +174,8 @@ public:
 	// Switches between RTX Remix and the original look.
 	virtual void switch_rtx() {}
 
+	virtual void set_ui_map(int, int, int, VgaBuffer&&) {}
+
 	virtual void update_samplers() = 0;
 
 	virtual const bstone::R3rDeviceFeatures& get_device_features() const noexcept = 0;

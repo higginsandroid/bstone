@@ -2718,6 +2718,11 @@ try {
 	}
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void vid_set_ui_map(int x, int y, int size, VgaBuffer&& pixels)
+try {
+	g_video->set_ui_map(x, y, size, std::move(pixels));
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
 bool operator==(
 	const VideoModeCfg& lhs,
 	const VideoModeCfg& rhs) noexcept

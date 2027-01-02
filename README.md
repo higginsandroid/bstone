@@ -424,6 +424,33 @@ Examples:
 2. BMP
 
 
+8.6 - Detail files for RTX Remix
+================================
+
+With the Direct3D 9 renderer and [RTX Remix](https://github.com/NVIDIAGameWorks/rtx-remix) an external texture can have relief, shine and glow.  
+Put any of these files next to the picture, with the same name plus an ending:
+
+| Ending       | What it does                                   | How to paint it                                   |
+|--------------|------------------------------------------------|---------------------------------------------------|
+| `_normal_gl` | Small bumps, from a normal map in OpenGL style | Green points up                                   |
+| `_normal_dx` | The same, from a normal map in DirectX style   | Green points down                                 |
+| `_height`    | Real depth. Not for sprites                    | White is the surface, black is the deepest point  |
+| `_roughness` | How shiny it is                                | Black is a mirror, white is dull                  |
+| `_metallic`  | Where it is metal                              | White is metal, black is not                      |
+| `_emissive`  | Where it glows by itself                       | The colour of the glow, black where there is none |
+
+Example:
+- `aog/wall_00000010.png` - the picture itself. It is required.
+- `aog/wall_00000010_normal_gl.png`
+- `aog/wall_00000010_roughness.png`
+
+The files may have another size than the picture, and the same file formats.
+
+The game prepares the files when it starts, so restart it after you add or change them. The first start takes longer. The result goes into the directory `rtx-remix/mods/bstone-external-aog` (or `-ps`) next to the executable, and the game makes it anew if you delete it.
+
+An external texture doesn't get the details that another mod for RTX Remix gives to the stocked texture.
+
+
 9 - Taking screenshots
 ======================
 
@@ -905,6 +932,9 @@ Add option `--cheats` to enable these keys.
 
 * [Nuked OPL3](http://github.com/nukeykt/Nuked-OPL3)  
   See file `src/lib/nuked_opl3/LICENSE` for license information
+
+* [xxHash](https://github.com/Cyan4973/xxHash)  
+  See file `src/lib/xxhash/LICENSE` for license information.
 
 
 15 - Credits

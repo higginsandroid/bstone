@@ -119,6 +119,7 @@ public:
 	void apply_texture_upscale() override;
 	void apply_external_textures() override;
 	void switch_rtx() override;
+	void set_ui_map(int x, int y, int size, VgaBuffer&& pixels) override;
 
 	void update_samplers() override;
 
@@ -558,6 +559,25 @@ private:
 	R3rBufferUPtr ui_ib_{};
 	R3rBufferUPtr ui_vb_{};
 	R3rVertexInputUPtr ui_vi_{};
+
+	// See `vid_set_ui_map`. Planet Strike shows two at once: the radar and the automap.
+	struct UiMap
+	{
+		int x;
+		int y;
+		int size;
+		VgaBuffer pixels;
+		VgaBuffer ui_pixels;
+		R3rR2TextureUPtr texture;
+	};
+
+	static constexpr auto max_ui_maps = 2;
+
+	std::vector<UiMap> ui_maps_{};
+	R3rBufferUPtr ui_maps_ib_{};
+	R3rBufferUPtr ui_maps_vb_{};
+	R3rVertexInputUPtr ui_maps_vi_{};
+	R3rSamplerUPtr ui_maps_sampler_{};
 
 	R3rR2Texture* r2_black_t2d_1x1_{};
 	R3rR2Texture* r2_white_t2d_1x1_{};
@@ -1121,6 +1141,10 @@ private:
 	void initialize_3d_fade();
 
 	void present_common();
+	VgaBuffer get_ui_pixels(const UiMap& map) const;
+	void create_ui_maps_resources();
+	void update_ui_maps();
+	void draw_ui_maps(R3rCmdBuffer& command_buffer);
 	void present_2d();
 
 	void render_walls();
@@ -3851,6 +3875,12 @@ try {
 
 void HwVideo::uninitialize_2d() noexcept
 {
+	ui_maps_.clear();
+	ui_maps_sampler_ = nullptr;
+	ui_maps_vi_ = nullptr;
+	ui_maps_ib_ = nullptr;
+	ui_maps_vb_ = nullptr;
+
 	destroy_ui_texture();
 
 	destroy_ui_vi();
@@ -3871,6 +3901,8 @@ try {
 	create_ui_ib();
 	create_ui_vb();
 	create_ui_vi();
+
+	create_ui_maps_resources();
 
 	create_2d_fillers_ib();
 	create_2d_fillers_vb();
@@ -5377,11 +5409,160 @@ try {
 	command_buffer->end_write();
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
+void HwVideo::set_ui_map(int x, int y, int size, VgaBuffer&& pixels)
+try {
+	const auto is_same_place = [x, y, size](const UiMap& map) { return map.x == x && map.y == y && map.size == size; };
+	auto map_it = std::find_if(ui_maps_.begin(), ui_maps_.end(), is_same_place);
+
+	if (map_it == ui_maps_.end())
+	{
+		if (ui_maps_.size() == max_ui_maps)
+		{
+			ui_maps_.erase(ui_maps_.begin());
+		}
+
+		auto param = R3rR2TextureInitParam{};
+		param.pixel_format = R3rPixelFormat::rgba_8_unorm;
+		param.width = size * vid_ui_map_scale;
+		param.height = param.width;
+		param.mipmap_count = 1;
+		ui_maps_.emplace_back(UiMap{x, y, size, {}, {}, renderer_->create_r2_texture(param)});
+		map_it = ui_maps_.end() - 1;
+	}
+
+	map_it->pixels = std::move(pixels);
+	map_it->ui_pixels = get_ui_pixels(*map_it);
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
+VgaBuffer HwVideo::get_ui_pixels(const UiMap& map) const
+{
+	auto pixels = VgaBuffer{};
+
+	for (auto row = 0; row < map.size; ++row)
+	{
+		const auto offset = ((map.y + row) * vga_ref_width) + map.x;
+
+		// Hidden pixels keep their color, so leave them out to make the result differ.
+		for (auto i = offset; i < offset + map.size; ++i)
+		{
+			if (vid_mask_buffer_[i])
+			{
+				pixels.emplace_back(vid_ui_buffer_[i]);
+			}
+		}
+	}
+
+	return pixels;
+}
+
+void HwVideo::create_ui_maps_resources()
+try {
+	using Indices = std::array<std::uint16_t, max_ui_maps * vertices_per_quad>;
+	static_assert(max_ui_maps == 2, "Add the indices of the other maps.");
+	const auto indices = Indices{0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+
+	ui_maps_ib_ = create_index_buffer(R3rBufferUsageType::draw_static, 2, static_cast<int>(indices.size()));
+	update_index_buffer(ui_maps_ib_, 0, static_cast<int>(indices.size()), indices.data());
+	ui_maps_vb_ = create_vertex_buffer<Vertex>(R3rBufferUsageType::draw_dynamic, max_ui_maps * 4);
+	create_vertex_input<Vertex>(ui_maps_ib_, ui_maps_vb_, ui_maps_vi_);
+
+	auto param = R3rSamplerInitParam{};
+	param.state.min_filter = R3rFilterType::linear;
+	param.state.mag_filter = R3rFilterType::linear;
+	param.state.mipmap_mode = R3rMipmapMode::none;
+	param.state.address_mode_u = R3rAddressMode::clamp;
+	param.state.address_mode_v = R3rAddressMode::clamp;
+	param.state.anisotropy = R3rLimits::min_anisotropy_off();
+	ui_maps_sampler_ = renderer_->create_sampler(param);
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
+void HwVideo::update_ui_maps()
+try {
+	const auto is_outdated = [this](const UiMap& map) { return get_ui_pixels(map) != map.ui_pixels; };
+	ui_maps_.erase(std::remove_if(ui_maps_.begin(), ui_maps_.end(), is_outdated), ui_maps_.end());
+
+	if (ui_maps_.empty())
+	{
+		return;
+	}
+
+	const auto is_stretched = vid_cfg_is_ui_stretched();
+	const auto ui_left = static_cast<float>(is_stretched ? 0 : vid_layout_.screen_left_filler_width);
+	const auto ui_width = is_stretched ? vid_layout_.screen_width : vid_layout_.screen_width_4x3;
+	const auto scale_x = static_cast<float>(ui_width) / vga_ref_width;
+	const auto scale_y = static_cast<float>(vid_layout_.screen_height) / vga_ref_height;
+
+	auto vertices = std::vector<Vertex>{};
+	auto colors = std::vector<Rgba8>{};
+
+	for (const auto& map : ui_maps_)
+	{
+		const auto left = ui_left + (map.x * scale_x);
+		const auto right = ui_left + ((map.x + map.size) * scale_x);
+		const auto top = (vga_ref_height - map.y) * scale_y;
+		const auto bottom = (vga_ref_height - map.y - map.size) * scale_y;
+		const auto add_vertex = [&vertices](float x, float y, float u, float v)
+		{
+			auto vertex = Vertex{};
+			vertex.xyz = VertexPosition{x, y, 0.0F};
+			vertex.rgba8 = VertexColor{0xFF, 0xFF, 0xFF, 0xFF};
+			vertex.uv = VertexTextureCoordinates{u, v};
+			vertices.emplace_back(vertex);
+		};
+
+		add_vertex(left, bottom, 0.0F, 0.0F);
+		add_vertex(right, bottom, 1.0F, 0.0F);
+		add_vertex(right, top, 1.0F, 1.0F);
+		add_vertex(left, top, 0.0F, 1.0F);
+
+		colors.clear();
+
+		for (const auto pixel : map.pixels)
+		{
+			colors.emplace_back(palette_[pixel]);
+		}
+
+		auto param = R3rR2TextureUpdateParam{};
+		param.image = colors.data();
+		map.texture->update(param);
+	}
+
+	update_vertex_buffer(ui_maps_vb_, 0, static_cast<int>(vertices.size()), vertices.data());
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
+void HwVideo::draw_ui_maps(R3rCmdBuffer& command_buffer)
+{
+	if (ui_maps_.empty())
+	{
+		return;
+	}
+
+	command_buffer.write_set_sampler().sampler = ui_maps_sampler_.get();
+	command_buffer.write_set_vertex_input().vertex_input = ui_maps_vi_.get();
+
+	auto index_offset = 0;
+
+	for (const auto& map : ui_maps_)
+	{
+		command_buffer.write_set_texture().r2_texture = map.texture.get();
+
+		auto& param = command_buffer.write_draw_indexed().draw_indexed;
+		param.primitive_type = R3rPrimitiveType::triangle_list;
+		param.vertex_count = vertices_per_quad;
+		param.index_byte_depth = 2;
+		param.index_buffer_offset = 0;
+		param.index_offset = index_offset;
+
+		index_offset += vertices_per_quad;
+	}
+}
+
 void HwVideo::present_2d()
 try {
 	// Update 2D texture.
 	//
 	texture_mgr_->update_ui();
+	update_ui_maps();
 
 	// Update fade color.
 	//
@@ -5558,6 +5739,8 @@ try {
 			command.is_enable = false;
 		}
 	}
+
+	draw_ui_maps(*command_buffer);
 
 	// 2D fade in or out.
 	//

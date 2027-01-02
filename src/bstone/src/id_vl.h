@@ -546,6 +546,11 @@ void vid_apply_external_textures();
 void vid_schedule_take_screenshot();
 void vid_switch_rtx();
 
+// Shows a square map sharper than the 320x200 UI, in place of the UI pixels that are there now.
+// It disappears as soon as one of those UI pixels changes.
+constexpr auto vid_ui_map_scale = 8; // Pixels per UI pixel.
+void vid_set_ui_map(int x, int y, int size, VgaBuffer&& pixels);
+
 void vid_schedule_save_screenshot_task(
 	int width,
 	int height,

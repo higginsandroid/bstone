@@ -6375,7 +6375,6 @@ bool HwVideo::is_dripping_vent(const Sprite& sprite) const noexcept
 
 	return
 		is_sprite_moved_by_matrix() &&
-		get_assets_info().is_aog() &&
 		(
 			(id >= SPR_BLOOD_DRIP1 && id <= SPR_BLOOD_DRIP4) ||
 			(id >= SPR_WATER_DRIP1 && id <= SPR_WATER_DRIP4));
@@ -6393,7 +6392,6 @@ bool HwVideo::is_sprite_on_floor(const Sprite& sprite) const noexcept
 
 	return
 		is_sprite_moved_by_matrix() &&
-		get_assets_info().is_aog() && // Planet Strike's pictures haven't been checked.
 		(
 			id == SPR_STAT_0 || // Water.
 			id == SPR_STAT_6 || // Blood.
@@ -6401,6 +6399,7 @@ bool HwVideo::is_sprite_on_floor(const Sprite& sprite) const noexcept
 			id == SPR_GRATE ||
 			(id >= SPR_GREEN_OOZE1 && id <= SPR_GREEN_OOZE3) ||
 			(id >= SPR_BLACK_OOZE1 && id <= SPR_BLACK_OOZE3) ||
+			(get_assets_info().is_ps() && id >= SPR_GREEN2_OOZE1 && id <= SPR_BLACK2_OOZE3) ||
 			id == SPR_LIQUID_DEAD);
 }
 
@@ -7095,12 +7094,7 @@ R3rVec3 HwVideo::get_lamp_color(int sprite_id) noexcept
 
 R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 {
-	// Shots, explosions, glowing enemies and glowing objects of Aliens of Gold.
-	if (!get_assets_info().is_aog())
-	{
-		return R3rVec3{};
-	}
-
+	// Shots, explosions, glowing enemies and glowing objects.
 	struct Effect
 	{
 		int first_sprite_id;
@@ -7116,6 +7110,9 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 	constexpr auto pale_green = R3rVec3{0.8F, 1.0F, 0.5F};
 	constexpr auto warm_white = R3rVec3{1.0F, 0.95F, 0.85F};
 	constexpr auto green = R3rVec3{0.4F, 1.0F, 0.4F};
+	constexpr auto cyan = R3rVec3{0.5F, 0.95F, 1.0F};
+
+	static const auto is_aog = get_assets_info().is_aog();
 
 	static const auto effects = std::vector<Effect>{
 		// The player's weapons.
@@ -7167,18 +7164,43 @@ R3rVec3 HwVideo::get_effect_light_color(int sprite_id)
 		{SPR_TERROT_DIE_1, fire, {0.3F, 0.6F, 0.3F}},
 		{SPR_GOLD_WARP1, flash, {0.2F, 0.3F, 0.4F, 0.3F, 0.1F}},
 
+		// Only in Planet Strike.
+		{SPR_BFG_WEAPON3, cyan, {1.0F}},
+		{SPR_BFG_WEAPON_SHOT1, cyan, {0.3F, 0.3F, 0.3F}},
+		{SPR_BFG_EXP1, cyan, {0.8F, 1.5F, 1.5F, 1.5F, 1.2F, 0.6F, 0.3F, 0.1F}},
+		{SPR_DETONATOR_EXP1, green, {0.6F, 1.5F, 1.5F, 1.5F, 1.2F, 0.6F, 0.3F, 0.1F}},
+		{SPR_CLIP_EXP1, fire, {0.3F, 0.6F, 0.6F, 0.7F, 0.8F, 0.8F, 0.5F, 0.2F}},
+		{SPR_MGOLD_SHOT1, cyan, {0.3F, 0.3F, 0.3F}},
+		{SPR_MGOLD_SHOT_EXP1, cyan, {0.8F, 0.4F, 0.2F}},
+		{SPR_GOLD_DEATH2, fire, {0.3F, 0.5F, 0.8F, 0.6F}}, // Burns.
+		{SPR_CUBE1, red_flash, {0.2F, 0.2F, 0.2F, 0.2F, 0.2F, 0.2F, 0.2F, 0.2F, 0.2F, 0.2F}},
+		{SPR_CUBE_EXP1, green, {0.6F, 1.5F, 1.5F, 1.5F, 1.2F, 0.6F, 0.3F, 0.1F}},
+		{SPR_BOSS7_SHOOT2, flash, {0.2F, 0.5F}},
+		{SPR_BOSS8_W1, electricity, {
+			0.45F, 0.45F, 0.45F, 0.45F, // Walks.
+			0.6F, 0.8F, 0.6F, // Shoots.
+			0.5F, 0.4F, 0.3F, 0.15F, 0.05F, // Dies.
+			0.45F}}, // Gets hurt.
+		{SPR_BOSS9_SHOOT2, flash, {0.6F, 0.6F}},
+		{SPR_BOSS9_DIE2, fire, {1.0F, 0.8F, 0.3F, 0.1F}},
+
 		// Objects.
 		{SPR_LCAN_ALIEN_READY, pale_green, {0.3F}},
 		{SPR_STAT_37, warm_white, {0.25F}}, // Office desk with a lamp.
 		{SPR_STAT_69, green, {0.15F}}, // Pillar with green strips.
-		{SPR_STAT_32, warm_white, {0.3F, 0.3F, 0.3F, 0.3F, 0.3F}}, // Keys. They don't glow, but have to be easy to find in the dark.
+
+		// Keys, and the detonator that opens the next floor of Planet Strike.
+		// They don't glow, but have to be easy to find in the dark.
+		// Planet Strike has a cannon in place of the green key, and a charge pack in place of the gold one.
+		{SPR_DOORBOMB, warm_white, {0.3F, 0.3F}},
+		{SPR_STAT_32, warm_white, {0.3F, 0.3F, is_aog ? 0.3F : 0.0F, 0.3F, is_aog ? 0.3F : 0.0F}},
 	};
 
 	for (const auto& effect : effects)
 	{
 		const auto index = sprite_id - effect.first_sprite_id;
 
-		// The shareware does not have all of the sprites.
+		// The shareware and Planet Strike do not have all of the sprites.
 		if (effect.first_sprite_id != 0 && index >= 0 && index < static_cast<int>(effect.strengths.size()))
 		{
 			const auto strength = effect.strengths[index];
@@ -7215,9 +7237,9 @@ R3rVec3 HwVideo::get_sprite_light_color(int sprite_id)
 	{
 		flicker_index = sprite_id - SPR_DECO_ARC_1;
 	}
-	else if (get_assets_info().is_aog() && sprite_id >= SPR_STEAM_PIPE && sprite_id < SPR_PIPE_STEAM_4)
+	else if (sprite_id >= SPR_STEAM_PIPE && sprite_id < SPR_PIPE_STEAM_4)
 	{
-		// The steam pipe looks like a lamp in Aliens of Gold. Its last sprite is off.
+		// The steam pipe looks like a lamp. Its last sprite is off.
 		flicker_index = sprite_id - SPR_STEAM_PIPE;
 	}
 
@@ -7232,17 +7254,15 @@ R3rVec3 HwVideo::get_sprite_light_color(int sprite_id)
 
 bool HwVideo::is_lamp(const statobj_t& bs_static)
 {
-	// The video game machine and the bonus are bright too, but they are not lamps.
-	// In Aliens of Gold the first one looks like a ceiling lamp.
+	// The bonus is bright too, but it is not a lamp.
 	return bs_static.shapenum != -1 &&
 		bs_static.lighting == LAMP_ON_SHADING &&
-		(bs_static.shapenum != SPR_STAT_47 || get_assets_info().is_aog()) &&
 		bs_static.shapenum != SPR_STAT_51;
 }
 
 HwVideo::RoomWallCounts HwVideo::count_room_walls(int area)
 {
-	// Walls of Aliens of Gold, by what their pictures show.
+	// By what their pictures show. Planet Strike has most walls of Aliens of Gold.
 	// Left out are the ones that say nothing about the room, like switches and elevator parts.
 	static const auto office_walls = std::unordered_set<int>{
 		11, 12, 16, 19, 20, 33, 34, 38, 39, 41, 42, 43, 44, 51, 52, 53, 58, 59, 60, 61, 62, 63};
@@ -7251,12 +7271,12 @@ HwVideo::RoomWallCounts HwVideo::count_room_walls(int area)
 	static const auto brick_walls = std::unordered_set<int>{3, 4, 5, 7, 8, 23};
 	static const auto alien_walls = std::unordered_set<int>{54, 55, 56};
 
-	auto counts = RoomWallCounts{};
+	// Planet Strike has pipes in place of the bricks, and these other pictures.
+	static const auto ps_office_walls = std::unordered_set<int>{13, 29, 30, 54, 55, 56}; // Orange plates and red tiles.
+	static const auto ps_pipe_walls = std::unordered_set<int>{25, 26, 27};
 
-	if (!get_assets_info().is_aog())
-	{
-		return counts;
-	}
+	const auto is_ps = get_assets_info().is_ps();
+	auto counts = RoomWallCounts{};
 
 	for (auto y = 1; y < MAPSIZE - 1; ++y)
 	{
@@ -7272,6 +7292,19 @@ HwVideo::RoomWallCounts HwVideo::count_room_walls(int area)
 				if ((tile & 0x80) == 0) // Not a door.
 				{
 					const auto wall = tile & tilemap_wall_mask;
+
+					if (is_ps && ps_office_walls.count(wall) != 0)
+					{
+						++counts.office;
+						continue;
+					}
+
+					if (is_ps && ps_pipe_walls.count(wall) != 0)
+					{
+						++counts.brick;
+						continue;
+					}
+
 					counts.office += static_cast<int>(office_walls.count(wall));
 					counts.metal += static_cast<int>(metal_walls.count(wall));
 					counts.brick += static_cast<int>(brick_walls.count(wall));
@@ -7655,7 +7688,7 @@ std::vector<R3rVec3> HwVideo::make_glass_slices(int sprite_id, bool is_water) co
 
 void HwVideo::set_glass()
 {
-	if (!is_sprite_moved_by_matrix() || !get_assets_info().is_aog())
+	if (!is_sprite_moved_by_matrix())
 	{
 		return;
 	}

@@ -130,6 +130,7 @@ enum MenuVideoLables
 	mvl_filler_color,
 	mvl_ambient_light,
 	mvl_haze,
+	mvl_rtx_view_height,
 };
 // BBi
 
@@ -419,7 +420,7 @@ CP_iteminfo NewItems = {NM_X, NM_Y, 4, 1, 0, 16, {60, -2, 105, 16, 1}};
 CP_iteminfo SwitchItems = {MENU_X, 0, 0, 0, 0, 9, {87, -1, 132, 7, 1}};
 
 // BBi
-CP_iteminfo video_items = {MENU_X, MENU_Y + 20, 7, 0, 0, 9, {77, -1, 154, 7, 1}};
+CP_iteminfo video_items = {MENU_X, MENU_Y + 20, 8, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo video_mode_items = {MENU_X - 31, MENU_Y + 10, 8, 0, 0, 9, {67, -1, 184, 7, 1}};
 CP_iteminfo texturing_items = {MENU_X, MENU_Y + 10, 7, 0, 0, 9, {77, -1, 154, 7, 1}};
 CP_iteminfo switches2_items = {MENU_X, MENU_Y + 30, 5, 0, 0, 9, {87, -1, 132, 7, 1}};
@@ -605,6 +606,7 @@ CP_itemtype video_menu[] =
 	{AT_ENABLED, "FILLER COLOR", filler_color_routine},
 	{AT_ENABLED, "AMBIENT LIGHT", nullptr},
 	{AT_ENABLED, "HAZE", nullptr},
+	{AT_ENABLED, "RTX HEIGHT", nullptr},
 };
 // BBi
 
@@ -4846,6 +4848,8 @@ void draw_video_descriptions(
 		"LIGHT IN ROOMS BESIDES LAMPS: " + std::to_string(vid_cfg_get_ambient_light()) + "%";
 	const auto haze_instruction =
 		"HAZE OUTSIDE THE OFFICES: " + std::to_string(vid_cfg_get_haze()) + "%";
+	const auto rtx_view_height_instruction =
+		"HEIGHT OF ROOMS WITH RTX REMIX: " + std::to_string(vid_cfg_get_rtx_view_height()) + "%";
 
 	const char* instructions[] = {
 		"CHANGES THE VIDEO MODE",
@@ -4855,6 +4859,7 @@ void draw_video_descriptions(
 		"SELECTS FILLER'S COLOR",
 		ambient_light_instruction.c_str(),
 		haze_instruction.c_str(),
+		rtx_view_height_instruction.c_str(),
 	};
 
 	fontnumber = 2;
@@ -4923,6 +4928,14 @@ void video_draw_switch(
 
 				case mvl_haze:
 					draw_video_slider(i, vid_cfg_get_haze(), vid_max_haze, i == which);
+					continue;
+
+				case mvl_rtx_view_height:
+					draw_video_slider(
+						i,
+						vid_cfg_get_rtx_view_height() - vid_min_rtx_view_height,
+						vid_max_rtx_view_height - vid_min_rtx_view_height,
+						i == which);
 					continue;
 
 			case mvl_widescreen:
@@ -5601,6 +5614,18 @@ void video_menu_haze_slider(
 	TicDelay(10);
 }
 
+void video_menu_rtx_view_height_slider(
+	int item_index,
+	bool is_left,
+	bool)
+{
+	constexpr auto step = 5;
+	vid_cfg_set_rtx_view_height(vid_cfg_get_rtx_view_height() + (is_left ? -step : step));
+	video_draw_switch(static_cast<std::int16_t>(item_index));
+	VW_UpdateScreen();
+	TicDelay(10);
+}
+
 void video_menu_mode_routine(
 	const std::int16_t)
 {
@@ -6142,6 +6167,7 @@ void cp_video(
 
 	video_menu[mvl_ambient_light].carousel_func_ = video_menu_ambient_light_slider;
 	video_menu[mvl_haze].carousel_func_ = video_menu_haze_slider;
+	video_menu[mvl_rtx_view_height].carousel_func_ = video_menu_rtx_view_height_slider;
 
 	do
 	{

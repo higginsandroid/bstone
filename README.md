@@ -37,7 +37,8 @@ Contents
    8.2 Transparency  
    8.3 Naming conventions  
    8.4 Supported file formats  
-   8.5 File format search order
+   8.5 File format search order  
+   8.6 Detail files for RTX Remix
 9. Taking screenshots
 10. Compiling  
    10.1. Generic instructions for Linux-based system or build environment (MinGW)

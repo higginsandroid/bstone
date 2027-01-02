@@ -694,6 +694,12 @@ Notes:
   Values: [`0`..`200`]  
   Default: `100`
 
+* `--vid_rtx_view_height value`  
+  Stretches the height of the view, in percent. Use `100` for the height of the other renderers.  
+  Applicable only for `d3d9` renderer with RTX Remix.  
+  Values: [`100`..`150`]  
+  Default: `110`
+
 * `--vid_texture_upscale_filter filter`  
   Sets texturing upscale filter.  
   Applicable only for 3D-rendering.  

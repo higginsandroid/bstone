@@ -4635,9 +4635,11 @@ cgm::Mat4D HwVideo::make_window_from_viewport_matrix() const noexcept
 			(((2.0 * viewport.y) + viewport.height) / window_height) - 1.0,
 			0.0});
 
+	const auto height_scale = vid_cfg_get_rtx_view_height() / 100.0;
+
 	const auto scale = cgm::scale(
 		cgm::Mat4D::get_identity(),
-		cgm::Vec3D{viewport.width / window_width, viewport.height / window_height, 1.0});
+		cgm::Vec3D{viewport.width / window_width, height_scale * viewport.height / window_height, 1.0});
 
 	return offset * scale;
 }

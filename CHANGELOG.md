@@ -21,7 +21,7 @@
 - [WINDOWS] Key to switch between RTX Remix and the original look with the Direct3D 9 renderer (<kbd>F11</kbd> by default).
 
 ### Changed
-- [WINDOWS] Direct3D 9 renderer no longer stretches the height of the view with RTX Remix.
+- [WINDOWS] Direct3D 9 renderer stretches the height of the view with RTX Remix by 10% instead of about 50%. See the new cvar 'vid_rtx_view_height' and the slider for it in the video settings.
 - Automap and radar are drawn sharper than the rest of the 320x200 interface, with an arrow for the player and thin doors (hardware renderers only).
 - Teleporters rush the view forward and no longer pause on a black screen (hardware renderers only). Turn on the cvar 'gp_vanilla_fizzle_fx' for the original effect.
 - Default key to take a screenshot is <kbd>Home</kbd> now.

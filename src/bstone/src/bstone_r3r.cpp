@@ -141,6 +141,13 @@ void R3r::set_strong_motion_blur(bool is_strong)
 
 void R3r::do_set_strong_motion_blur(bool) {}
 
+void R3r::enable_rtx(bool is_enabled)
+{
+	do_enable_rtx(is_enabled);
+}
+
+void R3r::do_enable_rtx(bool) {}
+
 void R3r::submit_commands(Span<R3rCmdBuffer*> command_buffers)
 try {
 	return do_submit_commands(command_buffers);

@@ -907,6 +907,7 @@ static BindsItems binds = {
 	{"PAUSE", 0, &in_bindings[e_bi_pause], },
 	{"(UN)GRAB MOUSE", 0, &in_bindings[e_bi_grab_mouse], },
 	{"TAKE SCREENSHOT", 0, &in_bindings[e_bi_take_screenshot], },
+	{"RTX REMIX ON/OFF", 0, &in_bindings[e_bi_switch_rtx], },
 }; // binds
 
 

@@ -118,6 +118,7 @@ public:
 	void apply_msaa() override;
 	void apply_texture_upscale() override;
 	void apply_external_textures() override;
+	void switch_rtx() override;
 
 	void update_samplers() override;
 
@@ -674,6 +675,7 @@ private:
 	cgm::Mat4D player_weapon_model_matrix_{};
 	cgm::Mat4D player_weapon_view_matrix_{};
 	cgm::Mat4D player_weapon_projection_matrix_{};
+	bool is_rtx_enabled_{true};
 
 	bool r3_fade_is_enabled_{};
 	R3rBufferUPtr r3_fade_ib_{};
@@ -1126,6 +1128,7 @@ private:
 	void render_doors();
 
 	static bool is_cloaked_actor(const Sprite& sprite) noexcept;
+	bool is_for_rtx() const noexcept;
 	bool is_sprite_moved_by_matrix() const noexcept;
 	bool is_dripping_vent(const Sprite& sprite) const noexcept;
 	bool is_sprite_on_floor(const Sprite& sprite) const noexcept;
@@ -2299,6 +2302,26 @@ try {
 	texture_mgr_->set_upscale_filter(upscale_type, vid_cfg_get_texture_upscale_xbrz_degree());
 
 	create_texture_upscale_resources();
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
+void HwVideo::switch_rtx()
+try {
+	if (renderer_->get_type() != R3rType::d3d9)
+	{
+		return;
+	}
+
+	is_rtx_enabled_ = !is_rtx_enabled_;
+	renderer_->enable_rtx(is_rtx_enabled_);
+
+	if (!is_rtx_enabled_)
+	{
+		renderer_->set_lamps({});
+		renderer_->set_haze(0.0F);
+		renderer_->set_glass({});
+	}
+
+	build_player_weapon_projection_matrix();
 } BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
 
 void HwVideo::apply_external_textures()
@@ -4861,7 +4884,9 @@ void HwVideo::build_player_weapon_projection_matrix() noexcept
 		case R3rType::d3d9:
 			player_weapon_projection_matrix_ = make_d3d9_ortho_matrix(
 				vid_layout_.screen_viewport_width,
-				vid_layout_.screen_height - vid_layout_.screen_top_filler_height - vid_layout_.screen_bottom_filler_height);
+				is_for_rtx() ?
+					vid_layout_.screen_height - vid_layout_.screen_top_filler_height - vid_layout_.screen_bottom_filler_height :
+					vid_layout_.screen_viewport_height);
 			break;
 #endif
 #ifndef NDEBUG
@@ -5456,7 +5481,7 @@ try {
 #ifdef _WIN32
 				// RTX Remix renders the scene behind the corners next to the status bar too,
 				// and DLSS Frame Generation makes its movement flash on opaque fillers.
-				if (renderer_->get_type() == R3rType::d3d9 && is_draw_3d_ && !screenfaded)
+				if (is_for_rtx() && is_draw_3d_ && !screenfaded)
 				{
 					count -= r2_fillers_hud_bottom_quad_count;
 					index_offset += 6 * r2_fillers_hud_bottom_quad_count;
@@ -6056,15 +6081,20 @@ bool HwVideo::is_cloaked_actor(const Sprite& sprite) noexcept
 		(sprite.bs_object.actor->flags2 & (FL2_CLOAKED | FL2_DAMAGE_CLOAK)) == FL2_CLOAKED;
 }
 
+bool HwVideo::is_for_rtx() const noexcept
+{
+#ifdef _WIN32
+	return renderer_->get_type() == R3rType::d3d9 && is_rtx_enabled_;
+#else
+	return false;
+#endif
+}
+
 bool HwVideo::is_sprite_moved_by_matrix() const noexcept
 {
 	// RTX Remix mixes up sprites whose vertices are rewritten each frame, and blurs them.
 	// So the Direct3D 9 renderer keeps the vertices fixed and moves each sprite by its own model matrix.
-#ifdef _WIN32
-	return renderer_->get_type() == R3rType::d3d9;
-#else
-	return false;
-#endif
+	return is_for_rtx();
 }
 
 // Their pictures show the vent at the ceiling, the falling drop and the puddle.
@@ -7450,15 +7480,19 @@ try {
 
 	const auto is_shading = (!gp_no_shading());
 
-	set_lamps();
-	set_haze();
+	if (is_rtx_enabled_)
+	{
+		set_lamps();
+		set_haze();
+	}
+
 	set_rush();
-#ifdef _WIN32
-	if (renderer_->get_type() == R3rType::d3d9)
+
+	if (is_for_rtx())
 	{
 		add_all_walls_and_doors();
 	}
-#endif
+
 	update_3d_fade();
 
 	command_buffer->enable(true);
@@ -7674,10 +7708,9 @@ try {
 		}
 	}
 
-#ifdef _WIN32
 	// RTX Remix also fills the margins between the view and the HUD,
 	// so the player's weapon has to reach the HUD.
-	if (renderer_->get_type() == R3rType::d3d9)
+	if (is_for_rtx())
 	{
 		auto& viewport = command_buffer->write_set_viewport().viewport;
 		viewport.x = vid_layout_.screen_viewport_left_width;
@@ -7687,7 +7720,6 @@ try {
 		viewport.min_depth = 0.0F;
 		viewport.max_depth = 1.0F;
 	}
-#endif
 
 	// Draw player's weapon.
 	//
@@ -7789,9 +7821,8 @@ try {
 		//
 		if (r3_fade_is_enabled_)
 		{
-#ifdef _WIN32
 			// The fade has to cover the corners next to the status bar too.
-			if (renderer_->get_type() == R3rType::d3d9)
+			if (is_for_rtx())
 			{
 				auto& viewport = command_buffer->write_set_viewport().viewport;
 				viewport.x = vid_layout_.screen_viewport_left_width;
@@ -7801,7 +7832,6 @@ try {
 				viewport.min_depth = 0.0F;
 				viewport.max_depth = 1.0F;
 			}
-#endif
 
 			// Set model matrix.
 			//

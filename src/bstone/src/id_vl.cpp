@@ -2710,6 +2710,14 @@ void vid_schedule_take_screenshot()
 	vid_is_take_screenshot_scheduled = true;
 }
 
+void vid_switch_rtx()
+try {
+	if (g_video != nullptr)
+	{
+		g_video->switch_rtx();
+	}
+} BSTONE_END_FUNC_CATCH_ALL_THROW_NESTED
+
 bool operator==(
 	const VideoModeCfg& lhs,
 	const VideoModeCfg& rhs) noexcept

@@ -529,6 +529,13 @@ void in_handle_keyboard(const bstone::sys::KeyboardEvent& e)
 		{
 			vid_schedule_take_screenshot();
 		}
+
+		const auto& switch_rtx_binding = in_bindings[e_bi_switch_rtx];
+
+		if (switch_rtx_binding[0] == key || switch_rtx_binding[1] == key)
+		{
+			vid_switch_rtx();
+		}
 	}
 
 	auto is_pressed = false;
@@ -1266,6 +1273,7 @@ void in_set_default_bindings()
 	in_bindings[e_bi_grab_mouse][0] = ScanCode::sc_u;
 
 	in_bindings[e_bi_take_screenshot][0] = ScanCode::sc_home;
+	in_bindings[e_bi_switch_rtx][0] = ScanCode::sc_f5;
 }
 
 bool in_is_binding_pressed(BindingId binding_id)
@@ -1374,6 +1382,7 @@ constexpr auto previous_weapon_sv = bstone::StringView{"previous_weapon"};
 constexpr auto next_weapon_sv = bstone::StringView{"next_weapon"};
 
 constexpr auto screenshot_sv = bstone::StringView{"screenshot"};
+constexpr auto switch_rtx_sv = bstone::StringView{"switch_rtx"};
 
 struct InBindingIdNameToIdMapItem
 {
@@ -1435,6 +1444,7 @@ constexpr InBindingIdNameToIdMapItem in_binding_id_name_to_id_map[] =
 	InBindingIdNameToIdMapItem{next_weapon_sv, e_bi_cycle_next_weapon},
 
 	InBindingIdNameToIdMapItem{screenshot_sv, e_bi_take_screenshot},
+	InBindingIdNameToIdMapItem{switch_rtx_sv, e_bi_switch_rtx},
 };
 
 BindingId in_binding_name_to_id(bstone::StringView name_sv)
